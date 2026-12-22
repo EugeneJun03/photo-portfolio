@@ -3,13 +3,24 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Session } from '@supabase/supabase-js';
-import { ArrowLeft, Loader2, Lock, LogOut } from 'lucide-react';
+import {
+  ArrowLeft,
+  Images,
+  Loader2,
+  Lock,
+  LogOut,
+  Upload,
+} from 'lucide-react';
+import PhotoManager from '@/components/admin/PhotoManager';
 import PhotoUploader from '@/components/admin/PhotoUploader';
 import { supabase } from '@/lib/supabase';
+
+type AdminTab = 'upload' | 'manage';
 
 export default function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [activeTab, setActiveTab] = useState<AdminTab>('upload');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -147,23 +158,54 @@ export default function AdminPage() {
               갤러리로 돌아가기
             </Link>
             <h1 className="text-2xl font-semibold tracking-tight">
-              Photo Uploader
+              Photo Admin
             </h1>
             <p className="mt-0.5 text-xs text-neutral-400">
               {session.user.email} 로그인됨
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-300 transition hover:bg-neutral-800 hover:text-white"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            로그아웃
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 업로드 / 사진 관리 탭 전환 */}
+            <div className="inline-flex rounded-xl border border-neutral-800 bg-neutral-900 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('upload')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'upload'
+                    ? 'bg-white text-neutral-950'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                사진 업로드
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('manage')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'manage'
+                    ? 'bg-white text-neutral-950'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Images className="h-3.5 w-3.5" />
+                사진 관리 (수정·삭제)
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-300 transition hover:bg-neutral-800 hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              로그아웃
+            </button>
+          </div>
         </header>
 
-        <PhotoUploader />
+        {activeTab === 'upload' ? <PhotoUploader /> : <PhotoManager />}
       </div>
     </main>
   );
