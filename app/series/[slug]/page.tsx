@@ -6,11 +6,13 @@ import type { Photo, PhotoWithSeries, Series } from '@/types/photo';
 
 export const dynamic = 'force-dynamic';
 
+interface SeriesDetailPageProps {
+  params: Promise<{ slug: string }>;
+}
+
 export default async function SeriesDetailPage({
   params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+}: SeriesDetailPageProps) {
   const { slug } = await params;
   const decodedSlug = decodeURIComponent(slug);
 
@@ -63,7 +65,7 @@ export default async function SeriesDetailPage({
   );
 
   return (
-    <div className="min-h-screen bg-neutral-950">
+    <div className="min-h-screen bg-canvas text-ink transition-colors duration-300">
       <Header />
       <SeriesEditorialView
         series={series}

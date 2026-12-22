@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Calendar, Camera } from 'lucide-react';
-import Lightbox from '@/components/gallery/Lightbox';
+import Lightbox, { type LaunchOrigin } from '@/components/gallery/Lightbox';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
 import type { PhotoWithSeries, Series } from '@/types/photo';
 
@@ -38,6 +38,8 @@ export default function SeriesEditorialView({
   nextSeries,
 }: SeriesEditorialViewProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [launchOrigin, setLaunchOrigin] = useState<LaunchOrigin | null>(null);
+  const frameRefs = useRef(new Map<string, HTMLElement>());
 
   const seriesMeta = useMemo(() => {
     const cameras = new Set<string>();
@@ -66,6 +68,29 @@ export default function SeriesEditorialView({
     };
   }, [photos]);
 
+  function openFromFrame(photoId: string, index: number) {
+    const frameEl = frameRefs.current.get(photoId);
+    if (frameEl) {
+      const rect = frameEl.getBoundingClientRect();
+      const originX = rect.left + rect.width / 2 - window.innerWidth / 2;
+      const originY = rect.top + rect.height / 2 - window.innerHeight / 2;
+      const originScale = Math.max(
+        0.2,
+        Math.min(0.88, rect.width / Math.min(window.innerWidth * 0.82, 1100))
+      );
+      setLaunchOrigin({
+        photoId,
+        x: originX,
+        y: originY,
+        scale: originScale,
+      });
+    } else {
+      setLaunchOrigin(null);
+    }
+
+    setSelectedIndex(index);
+  }
+
   return (
     <article className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8">
       {/* 상단 연작 인트로 */}
@@ -73,32 +98,32 @@ export default function SeriesEditorialView({
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] as const }}
-        className="mb-14 space-y-5 border-b border-neutral-900 pb-10 sm:mb-20"
+        className="mb-14 space-y-5 border-b border-line pb-10 sm:mb-20"
       >
         <Link
           href="/series"
-          className="inline-flex items-center gap-1.5 text-xs text-neutral-400 transition hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           모든 연작으로
         </Link>
 
         <div className="space-y-3">
-          <p className="font-mono text-[11px] tracking-[0.22em] text-neutral-500 uppercase">
-            Series · {photos.length} Photographs
+          <p className="font-mono text-[11px] tracking-[0.24em] text-ink-subtle uppercase">
+            Exhibition Series · {photos.length} Photographs
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-5xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
             {series.title}
           </h1>
           {series.description && (
-            <p className="max-w-2xl text-sm leading-relaxed text-neutral-400 sm:text-base">
+            <p className="max-w-2xl text-sm leading-relaxed text-ink-muted sm:text-base">
               {series.description}
             </p>
           )}
         </div>
 
         {(seriesMeta.yearRange || seriesMeta.cameras.length > 0) && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-neutral-500">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-ink-subtle">
             {seriesMeta.yearRange && (
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5" />
@@ -117,13 +142,13 @@ export default function SeriesEditorialView({
 
       {/* 에디토리얼 사진 시퀀스 */}
       {photos.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-800 py-24 text-center">
-          <p className="text-sm text-neutral-400">
+        <div className="rounded-2xl border border-dashed border-line bg-surface/40 py-24 text-center">
+          <p className="text-sm text-ink-muted">
             이 연작에 아직 등록된 사진이 없습니다.
           </p>
           <Link
             href="/admin"
-            className="mt-4 inline-block rounded-full border border-neutral-700 px-4 py-1.5 text-xs text-neutral-200 transition hover:bg-neutral-900"
+            className="mt-4 inline-block rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs text-ink transition hover:bg-surface-muted"
           >
             사진 추가하기
           </Link>
@@ -157,46 +182,55 @@ export default function SeriesEditorialView({
                 className="space-y-4"
               >
                 <div
-                  onClick={() => setSelectedIndex(index)}
-                  className={`mx-auto cursor-zoom-in overflow-hidden rounded-lg bg-neutral-900 ${
+                  ref={(el) => {
+                    if (el) {
+                      frameRefs.current.set(photo.id, el);
+                    } else {
+                      frameRefs.current.delete(photo.id);
+                    }
+                  }}
+                  onClick={() => openFromFrame(photo.id, index)}
+                  className={`group mx-auto cursor-zoom-in rounded-[4px] border border-line bg-card-mat p-2.5 transition-colors duration-300 hover:border-line-strong sm:p-3.5 ${
                     isPortrait ? 'max-w-2xl' : 'w-full'
                   }`}
                 >
-                  <img
-                    src={getOptimizedImageUrl(photo.image_url, 1800)}
-                    alt={photo.title ?? `${series.title} #${index + 1}`}
-                    loading={index < 2 ? 'eager' : 'lazy'}
-                    className="h-auto w-full object-contain transition duration-500 ease-out hover:scale-[1.01]"
-                  />
+                  <div className="overflow-hidden rounded-[2px] bg-surface-muted">
+                    <img
+                      src={getOptimizedImageUrl(photo.image_url, 1800)}
+                      alt={photo.title ?? `${series.title} #${index + 1}`}
+                      loading={index < 2 ? 'eager' : 'lazy'}
+                      className="h-auto w-full object-contain transition duration-500 ease-out group-hover:scale-[1.01]"
+                    />
+                  </div>
                 </div>
 
                 <figcaption
-                  className={`mx-auto flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between ${
+                  className={`mx-auto flex flex-col gap-1.5 px-0.5 sm:flex-row sm:items-baseline sm:justify-between ${
                     isPortrait ? 'max-w-2xl' : 'w-full'
                   }`}
                 >
                   <div className="flex items-baseline gap-3">
-                    <span className="font-mono text-xs text-neutral-600">
+                    <span className="font-serif text-base italic text-ink-subtle">
                       {String(index + 1).padStart(2, '0')}
                     </span>
                     <div>
                       {photo.title && (
-                        <p className="text-sm font-medium text-neutral-200">
+                        <p className="text-sm font-medium text-ink">
                           {photo.title}
                         </p>
                       )}
                       {photo.caption && (
-                        <p className="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                        <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                           {photo.caption}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="pl-7 font-mono text-[11px] text-neutral-500 sm:pl-0 sm:text-right">
+                  <div className="pl-7 font-mono text-[11px] text-ink-subtle sm:pl-0 sm:text-right">
                     {exifLine && <p>{exifLine}</p>}
                     {(dateStr || photo.location) && (
-                      <p className="mt-0.5 text-neutral-600">
+                      <p className="mt-0.5 opacity-80">
                         {[dateStr, photo.location].filter(Boolean).join(' · ')}
                       </p>
                     )}
@@ -210,18 +244,18 @@ export default function SeriesEditorialView({
 
       {/* 하단 이전/다음 연작 이동 */}
       {(prevSeries || nextSeries) && (
-        <nav className="mt-20 grid gap-4 border-t border-neutral-900 pt-10 sm:grid-cols-2">
+        <nav className="mt-20 grid gap-4 border-t border-line pt-10 sm:grid-cols-2">
           <div>
             {prevSeries && (
               <Link
                 href={`/series/${prevSeries.slug}`}
                 className="group inline-flex flex-col gap-1 text-left"
               >
-                <span className="inline-flex items-center gap-1 text-xs text-neutral-500 transition group-hover:text-neutral-300">
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] tracking-wider text-ink-subtle uppercase transition group-hover:text-ink-muted">
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  이전 연작
+                  Previous Series
                 </span>
-                <span className="text-base font-medium text-neutral-200 transition group-hover:text-white">
+                <span className="text-base font-medium text-ink transition group-hover:opacity-75">
                   {prevSeries.title}
                 </span>
               </Link>
@@ -234,11 +268,11 @@ export default function SeriesEditorialView({
                 href={`/series/${nextSeries.slug}`}
                 className="group inline-flex flex-col gap-1 sm:items-end"
               >
-                <span className="inline-flex items-center gap-1 text-xs text-neutral-500 transition group-hover:text-neutral-300">
-                  다음 연작
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] tracking-wider text-ink-subtle uppercase transition group-hover:text-ink-muted">
+                  Next Series
                   <ArrowRight className="h-3.5 w-3.5" />
                 </span>
-                <span className="text-base font-medium text-neutral-200 transition group-hover:text-white">
+                <span className="text-base font-medium text-ink transition group-hover:opacity-75">
                   {nextSeries.title}
                 </span>
               </Link>
@@ -251,7 +285,11 @@ export default function SeriesEditorialView({
         photos={photos}
         currentIndex={selectedIndex}
         onClose={() => setSelectedIndex(null)}
-        onSelectIndex={setSelectedIndex}
+        onSelectIndex={(nextIdx) => {
+          setLaunchOrigin(null);
+          setSelectedIndex(nextIdx);
+        }}
+        launchOrigin={launchOrigin}
       />
     </article>
   );
