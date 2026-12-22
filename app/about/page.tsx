@@ -1,0 +1,213 @@
+import Link from 'next/link';
+import { ArrowUpRight, Camera, Globe, Mail, MapPin } from 'lucide-react';
+import Header from '@/components/layout/Header';
+import { supabase } from '@/lib/supabase';
+
+export const dynamic = 'force-dynamic';
+
+// 여기만 본인 정보에 맞게 수정해서 사용하세요.
+const PROFILE = {
+  name: 'Eugene',
+  role: 'Photographer & Visual Archivist',
+  location: 'Busan, South Korea',
+  headline: '프레임의 제약 없이, 빛과 시선을 있는 그대로 기록합니다.',
+  bio: [
+    'SNS의 정해진 비율에 맞추기 위해 잘려 나가는 여백과 원래의 구도를 온전히 남기고 싶어 이 아카이브를 만들었습니다.',
+    '거리의 스냅, 계절의 빛, 여행 중 마주친 고요한 장면들을 카메라와 렌즈의 기록과 함께 차곡차곡 정리하고 있습니다.',
+  ],
+  instagramHandle: '@your_instagram_id',
+  instagramUrl: 'https://instagram.com/your_instagram_id',
+  email: 'hello@example.com',
+};
+
+export default async function AboutPage() {
+  const [photosResult, seriesResult] = await Promise.all([
+    supabase
+      .from('photos')
+      .select('camera_model, lens_model, focal_length'),
+    supabase
+      .from('series')
+      .select('id', { count: 'exact', head: true }),
+  ]);
+
+  const photoRows = photosResult.data ?? [];
+  const totalPhotos = photoRows.length;
+  const totalSeries = seriesResult.count ?? 0;
+
+  const cameras = new Set<string>();
+  const lenses = new Set<string>();
+  const focalCounts = new Map<number, number>();
+
+  for (const row of photoRows) {
+    if (typeof row.camera_model === 'string' && row.camera_model.trim()) {
+      cameras.add(row.camera_model.trim());
+    }
+    if (typeof row.lens_model === 'string' && row.lens_model.trim()) {
+      lenses.add(row.lens_model.trim());
+    }
+    if (typeof row.focal_length === 'number') {
+      focalCounts.set(
+        row.focal_length,
+        (focalCounts.get(row.focal_length) ?? 0) + 1
+      );
+    }
+  }
+
+  const cameraList = Array.from(cameras).sort((a, b) => a.localeCompare(b));
+  const lensList = Array.from(lenses).sort((a, b) => a.localeCompare(b));
+  const topFocals = Array.from(focalCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+  return (
+    <div className="min-h-screen bg-neutral-950">
+      <Header />
+
+      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-20 lg:px-8">
+        {/* 인트로 영역 */}
+        <section className="space-y-6 border-b border-neutral-900 pb-12">
+          <p className="font-mono text-[11px] tracking-[0.22em] text-neutral-500 uppercase">
+            About
+          </p>
+
+          <div className="space-y-3">
+            <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              {PROFILE.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-400">
+              <span>{PROFILE.role}</span>
+              <span className="text-neutral-700">·</span>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 text-neutral-500" />
+                {PROFILE.location}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-lg font-medium leading-relaxed text-neutral-200 sm:text-xl">
+            {PROFILE.headline}
+          </p>
+
+          <div className="space-y-3 text-sm leading-7 text-neutral-400">
+            {PROFILE.bio.map((paragraph, idx) => (
+              <p key={idx}>{paragraph}</p>
+            ))}
+          </div>
+
+          {/* 외부 링크 (인스타그램 / 이메일) */}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <a
+              href={PROFILE.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Instagram {PROFILE.instagramHandle}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+
+            <a
+              href={`mailto:${PROFILE.email}`}
+              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900/70 px-4 py-2 text-xs text-neutral-200 transition hover:border-neutral-600 hover:text-white"
+            >
+              <Mail className="h-3.5 w-3.5 text-neutral-400" />
+              <span>{PROFILE.email}</span>
+            </a>
+          </div>
+        </section>
+
+        {/* 아카이브 현황 & EXIF 자동 집계 장비 목록 */}
+        <section className="grid gap-10 py-12 sm:grid-cols-2">
+          <div className="space-y-4">
+            <h2 className="font-mono text-xs tracking-[0.18em] text-neutral-500 uppercase">
+              Archive Stats
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-neutral-900 bg-neutral-900/40 p-4">
+                <p className="font-mono text-2xl font-semibold text-white">
+                  {totalPhotos}
+                </p>
+                <p className="mt-1 text-xs text-neutral-500">Photographs</p>
+              </div>
+              <div className="rounded-xl border border-neutral-900 bg-neutral-900/40 p-4">
+                <p className="font-mono text-2xl font-semibold text-white">
+                  {totalSeries}
+                </p>
+                <p className="mt-1 text-xs text-neutral-500">Series</p>
+              </div>
+            </div>
+
+            {topFocals.length > 0 && (
+              <div className="pt-2">
+                <p className="mb-2.5 text-xs text-neutral-500">
+                  자주 사용하는 화각 (EXIF 자동 집계)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {topFocals.map(([mm, count]) => (
+                    <span
+                      key={mm}
+                      className="rounded-full border border-neutral-800 bg-neutral-900/60 px-3 py-1 font-mono text-xs text-neutral-300"
+                    >
+                      {mm}mm{' '}
+                      <span className="text-neutral-500">({count})</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-5">
+            <h2 className="inline-flex items-center gap-1.5 font-mono text-xs tracking-[0.18em] text-neutral-500 uppercase">
+              <Camera className="h-3.5 w-3.5" />
+              Gear in Use
+            </h2>
+
+            {cameraList.length === 0 && lensList.length === 0 ? (
+              <p className="text-xs leading-relaxed text-neutral-500">
+                EXIF 정보가 포함된 사진을 업로드하면 사용 중인 카메라와 렌즈 목록이
+                이곳에 자동으로 표시됩니다.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {cameraList.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 text-xs text-neutral-500">Cameras</p>
+                    <ul className="space-y-1 text-sm text-neutral-200">
+                      {cameraList.map((camera) => (
+                        <li key={camera}>{camera}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {lensList.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 text-xs text-neutral-500">Lenses</p>
+                    <ul className="space-y-1 text-sm text-neutral-300">
+                      {lensList.map((lens) => (
+                        <li key={lens}>{lens}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 하단 갤러리 이동 */}
+        <div className="border-t border-neutral-900 pt-8">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs text-neutral-400 transition hover:text-white"
+          >
+            전체 사진 갤러리 보러가기
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
