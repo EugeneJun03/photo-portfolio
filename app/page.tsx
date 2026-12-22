@@ -29,9 +29,9 @@ export default async function HomePage() {
   const seriesList: Series[] = (seriesResult.data ?? []) as Series[];
 
   return (
-    <div className="min-h-screen bg-neutral-950">
+    <div className="min-h-screen bg-canvas text-ink">
       <Header />
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <main>
         <PhotoGallery photos={photos} seriesList={seriesList} />
       </main>
     </div>

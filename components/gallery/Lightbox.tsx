@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Calendar,
@@ -14,11 +14,19 @@ import {
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
 import type { PhotoWithSeries } from '@/types/photo';
 
+export interface LaunchOrigin {
+  photoId: string;
+  x: number;
+  y: number;
+  scale: number;
+}
+
 interface LightboxProps {
   photos: PhotoWithSeries[];
   currentIndex: number | null;
   onClose: () => void;
   onSelectIndex: (index: number) => void;
+  launchOrigin?: LaunchOrigin | null;
 }
 
 function formatDate(iso: string | null): string | null {
@@ -37,24 +45,36 @@ export default function Lightbox({
   currentIndex,
   onClose,
   onSelectIndex,
+  launchOrigin,
 }: LightboxProps) {
   const [showInfo, setShowInfo] = useState(true);
-  const photo = currentIndex !== null ? photos[currentIndex] ?? null : null;
+  const swipeStartXRef = useRef<number | null>(null);
 
+  const photo = currentIndex !== null ? photos[currentIndex] ?? null : null;
   const hasPrev = currentIndex !== null && currentIndex > 0;
   const hasNext = currentIndex !== null && currentIndex < photos.length - 1;
 
-  // 키보드 조작 (ESC, 좌우 화살표) 및 배경 스크롤 잠금
   useEffect(() => {
     if (currentIndex === null) return;
 
+    const scrollbarGap =
+      window.innerWidth - document.documentElement.clientWidth;
     const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+
     document.body.style.overflow = 'hidden';
+    if (scrollbarGap > 0) {
+      document.body.style.paddingRight = `${scrollbarGap}px`;
+    }
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         onClose();
-      } else if (e.key === 'ArrowLeft' && currentIndex !== null && currentIndex > 0) {
+      } else if (
+        e.key === 'ArrowLeft' &&
+        currentIndex !== null &&
+        currentIndex > 0
+      ) {
         onSelectIndex(currentIndex - 1);
       } else if (
         e.key === 'ArrowRight' &&
@@ -68,6 +88,7 @@ export default function Lightbox({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [currentIndex, photos.length, onClose, onSelectIndex]);
@@ -84,6 +105,9 @@ export default function Lightbox({
     : '';
 
   const formattedDate = photo ? formatDate(photo.taken_at) : null;
+  const isFromCardOrigin = Boolean(
+    photo && launchOrigin && launchOrigin.photoId === photo.id
+  );
 
   return (
     <AnimatePresence>
@@ -94,7 +118,7 @@ export default function Lightbox({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.28 }}
           onClick={onClose}
           className="fixed inset-0 z-50 flex flex-col justify-between bg-neutral-950/95 backdrop-blur-md"
         >
@@ -131,8 +155,25 @@ export default function Lightbox({
             </div>
           </div>
 
-          {/* 중앙 고화질 원본 비율 뷰어 */}
-          <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-14">
+          {/* 중앙 원본 비율 뷰어 (모바일 좌우 스와이프 지원) */}
+          <div
+            onTouchStart={(e) => {
+              swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (swipeStartXRef.current === null) return;
+              const endX = e.changedTouches[0]?.clientX ?? swipeStartXRef.current;
+              const diff = endX - swipeStartXRef.current;
+              swipeStartXRef.current = null;
+
+              if (diff > 52 && hasPrev) {
+                onSelectIndex(currentIndex - 1);
+              } else if (diff < -52 && hasNext) {
+                onSelectIndex(currentIndex + 1);
+              }
+            }}
+            className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-14"
+          >
             {hasPrev && (
               <button
                 type="button"
@@ -150,17 +191,36 @@ export default function Lightbox({
             <AnimatePresence mode="wait">
               <motion.div
                 key={photo.id}
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] as const }}
+                initial={
+                  isFromCardOrigin && launchOrigin
+                    ? {
+                        opacity: 0.72,
+                        x: launchOrigin.x,
+                        y: launchOrigin.y,
+                        scale: launchOrigin.scale,
+                      }
+                    : { opacity: 0, scale: 0.97 }
+                }
+                animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={
+                  isFromCardOrigin
+                    ? {
+                        duration: 0.52,
+                        ease: [0.16, 1, 0.3, 1] as const,
+                      }
+                    : {
+                        duration: 0.22,
+                        ease: [0.22, 1, 0.36, 1] as const,
+                      }
+                }
                 onClick={(e) => e.stopPropagation()}
                 className="flex max-h-full max-w-full items-center justify-center"
               >
                 <img
                   src={getOptimizedImageUrl(photo.image_url, 2200)}
                   alt={photo.title ?? '포트폴리오 사진'}
-                  className="max-h-[76vh] w-auto max-w-[92vw] rounded-sm object-contain shadow-2xl"
+                  className="max-h-[76vh] w-auto max-w-[92vw] rounded-[2px] object-contain shadow-2xl"
                 />
               </motion.div>
             </AnimatePresence>
@@ -231,7 +291,6 @@ export default function Lightbox({
                     </div>
                   </div>
 
-                  {/* 오른쪽: 카메라 & 촬영 설정 EXIF */}
                   {(photo.camera_model || photo.lens_model || exifSummary) && (
                     <div className="space-y-0.5 text-left sm:text-right">
                       {(photo.camera_model || photo.lens_model) && (

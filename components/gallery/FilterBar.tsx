@@ -24,7 +24,6 @@ export default function FilterBar({
   onChange,
   filteredCount,
 }: FilterBarProps) {
-  // 업로드된 사진 데이터에서 실제 존재하는 필터 옵션만 동적으로 추출
   const options = useMemo(() => {
     const yearSet = new Set<string>();
     const cameraSet = new Set<string>();
@@ -54,7 +53,7 @@ export default function FilterBar({
       filters.seriesId ||
       filters.year ||
       filters.cameraModel ||
-      filters.focalLength !== null && filters.focalLength !== undefined
+      (filters.focalLength !== null && filters.focalLength !== undefined)
   );
 
   function updateFilter(patch: Partial<PhotoFilters>) {
@@ -66,19 +65,18 @@ export default function FilterBar({
   }
 
   const selectClass =
-    'rounded-full border border-neutral-800 bg-neutral-900/90 px-3.5 py-1.5 text-xs text-neutral-200 transition hover:border-neutral-600 focus:border-neutral-400 focus:outline-none';
+    'rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-ink transition hover:border-line-strong focus:border-ink focus:outline-none';
 
   return (
-    <section className="space-y-4 border-b border-neutral-900 pb-6">
-      {/* 1행: 주제(카테고리) 탭 */}
+    <section className="space-y-4 border-b border-line pb-6">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => updateFilter({ category: null })}
           className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
             !filters.category
-              ? 'bg-white text-neutral-950'
-              : 'border border-neutral-800 bg-neutral-950 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200'
+              ? 'bg-ink text-canvas'
+              : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
           }`}
         >
           전체
@@ -95,8 +93,8 @@ export default function FilterBar({
               }
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 active
-                  ? 'bg-white text-neutral-950'
-                  : 'border border-neutral-800 bg-neutral-950 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200'
+                  ? 'bg-ink text-canvas'
+                  : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
             >
               {cat.label}
@@ -105,10 +103,9 @@ export default function FilterBar({
         })}
       </div>
 
-      {/* 2행: 연도 · 연작 · 카메라 · 렌즈 mm 세부 필터 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 inline-flex items-center gap-1.5 text-xs text-neutral-500">
+          <span className="mr-1 inline-flex items-center gap-1.5 text-xs text-ink-subtle">
             <SlidersHorizontal className="h-3.5 w-3.5" />
             필터
           </span>
@@ -196,7 +193,7 @@ export default function FilterBar({
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-neutral-400 transition hover:bg-neutral-900 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-muted hover:text-ink"
             >
               <RotateCcw className="h-3 w-3" />
               초기화
@@ -204,8 +201,8 @@ export default function FilterBar({
           )}
         </div>
 
-        <p className="text-xs text-neutral-500">
-          총 <strong className="font-medium text-neutral-200">{filteredCount}</strong>장
+        <p className="text-xs text-ink-subtle">
+          총 <strong className="font-medium text-ink">{filteredCount}</strong>장
         </p>
       </div>
     </section>
