@@ -5,30 +5,49 @@ import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
-// 본인 정보에 맞게 수정해서 사용하세요.
-const PROFILE = {
+const FALLBACK_PROFILE = {
   name: 'Eugene',
   role: 'Photographer & Visual Archivist',
   location: 'Busan, South Korea',
   headline: '프레임의 제약 없이, 빛과 시선을 있는 그대로 기록합니다.',
-  bio: [
-    'SNS의 정해진 비율에 맞추기 위해 잘려 나가는 여백과 원래의 구도를 온전히 남기고 싶어 이 아카이브를 만들었습니다.',
-    '거리의 스냅, 계절의 빛, 여행 중 마주친 고요한 장면들을 카메라와 렌즈의 기록과 함께 차곡차곡 정리하고 있습니다.',
-  ],
-  instagramHandle: '@your_instagram_id',
-  instagramUrl: 'https://instagram.com/your_instagram_id',
+  bio: 'SNS의 정해진 비율에 맞추기 위해 잘려 나가는 여백과 원래의 구도를 온전히 남기고 싶어 이 아카이브를 만들었습니다.\n\n거리의 스냅, 계절의 빛, 여행 중 마주친 고요한 장면들을 카메라와 렌즈의 기록과 함께 차곡차곡 정리하고 있습니다.',
+  instagram_handle: '@your_instagram_id',
+  instagram_url: 'https://instagram.com/your_instagram_id',
   email: 'hello@example.com',
 };
 
 export default async function AboutPage() {
-  const [photosResult, seriesResult] = await Promise.all([
+  const [photosResult, seriesResult, profileResult] = await Promise.all([
     supabase
       .from('photos')
       .select('camera_model, lens_model, focal_length'),
     supabase
       .from('series')
       .select('id', { count: 'exact', head: true }),
+    supabase
+      .from('site_profile')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle(),
   ]);
+
+  const profile = {
+    ...FALLBACK_PROFILE,
+    ...(profileResult.data ?? {}),
+  };
+
+  const bioParagraphs = String(profile.bio ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const instaHandle = String(profile.instagram_handle ?? '').trim();
+  const instaUrl =
+    String(profile.instagram_url ?? '').trim() ||
+    (instaHandle
+      ? `https://instagram.com/${instaHandle.replace(/^@/, '')}`
+      : '');
+  const emailAddr = String(profile.email ?? '').trim();
 
   const photoRows = photosResult.data ?? [];
   const totalPhotos = photoRows.length;
@@ -64,7 +83,6 @@ export default async function AboutPage() {
       <Header />
 
       <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-20 lg:px-8">
-        {/* 인트로 영역 */}
         <section className="space-y-6 border-b border-line pb-12">
           <p className="font-mono text-[11px] tracking-[0.24em] text-ink-subtle uppercase">
             About the Photographer
@@ -72,52 +90,68 @@ export default async function AboutPage() {
 
           <div className="space-y-2.5">
             <h1 className="font-serif text-4xl font-medium tracking-tight text-ink italic sm:text-5xl">
-              {PROFILE.name}
+              {profile.name}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-              <span>{PROFILE.role}</span>
-              <span className="text-line-strong">·</span>
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-ink-subtle" />
-                {PROFILE.location}
-              </span>
+            {(profile.role || profile.location) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                {profile.role && <span>{profile.role}</span>}
+                {profile.role && profile.location && (
+                  <span className="text-line-strong">·</span>
+                )}
+                {profile.location && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-ink-subtle" />
+                    {profile.location}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {profile.headline && (
+            <p className="text-lg font-medium leading-relaxed text-ink sm:text-xl">
+              {profile.headline}
+            </p>
+          )}
+
+          {bioParagraphs.length > 0 && (
+            <div className="space-y-3 text-sm leading-7 text-ink-muted">
+              {bioParagraphs.map((paragraph, idx) => (
+                <p key={idx}>{paragraph}</p>
+              ))}
             </div>
-          </div>
+          )}
 
-          <p className="text-lg font-medium leading-relaxed text-ink sm:text-xl">
-            {PROFILE.headline}
-          </p>
+          {(instaUrl || emailAddr) && (
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {instaUrl && (
+                <a
+                  href={instaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-canvas transition hover:opacity-85"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>
+                    Instagram {instaHandle || ''}
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              )}
 
-          <div className="space-y-3 text-sm leading-7 text-ink-muted">
-            {PROFILE.bio.map((paragraph, idx) => (
-              <p key={idx}>{paragraph}</p>
-            ))}
-          </div>
-
-          {/* 외부 링크 (인스타그램 / 이메일) */}
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <a
-              href={PROFILE.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-canvas transition hover:opacity-85"
-            >
-              <Globe className="h-3.5 w-3.5" />
-              <span>Instagram {PROFILE.instagramHandle}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-
-            <a
-              href={`mailto:${PROFILE.email}`}
-              className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-xs text-ink transition hover:border-line-strong"
-            >
-              <Mail className="h-3.5 w-3.5 text-ink-muted" />
-              <span>{PROFILE.email}</span>
-            </a>
-          </div>
+              {emailAddr && (
+                <a
+                  href={`mailto:${emailAddr}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-xs text-ink transition hover:border-line-strong"
+                >
+                  <Mail className="h-3.5 w-3.5 text-ink-muted" />
+                  <span>{emailAddr}</span>
+                </a>
+              )}
+            </div>
+          )}
         </section>
 
-        {/* 아카이브 현황 & EXIF 자동 집계 장비 목록 */}
         <section className="grid gap-10 py-12 sm:grid-cols-2">
           <div className="space-y-5">
             <h2 className="font-mono text-xs tracking-[0.2em] text-ink-subtle uppercase">
@@ -211,7 +245,6 @@ export default async function AboutPage() {
           </div>
         </section>
 
-        {/* 하단 갤러리 이동 */}
         <div className="border-t border-line pt-8">
           <Link
             href="/"

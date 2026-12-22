@@ -4,60 +4,59 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
-import type { PhotoWithSeries } from '@/types/photo';
+import {
+  getHeroCroppedImageStyle,
+  getUnifiedHeroCardDimensions,
+} from '@/lib/heroCrop';
+import type { HeroCardRatio, PhotoWithSeries } from '@/types/photo';
 
 interface HeroCardFanProps {
   photos: PhotoWithSeries[];
   totalCount: number;
+  cardRatio: HeroCardRatio;
   onSelectPhoto: (photoId: string) => void;
   onScrollToGallery: () => void;
 }
 
-function getCardImageDimensions(
-  width: number,
-  height: number,
-  viewport: 'mobile' | 'tablet' | 'desktop'
-) {
-  const maxW = viewport === 'mobile' ? 148 : viewport === 'tablet' ? 192 : 228;
-  const maxH = viewport === 'mobile' ? 182 : viewport === 'tablet' ? 232 : 272;
-  const safeW = width > 0 ? width : 4;
-  const safeH = height > 0 ? height : 5;
-  const scale = Math.min(maxW / safeW, maxH / safeH);
-
-  return {
-    w: Math.max(88, Math.round(safeW * scale)),
-    h: Math.max(88, Math.round(safeH * scale)),
-  };
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 export default function HeroCardFan({
   photos,
   totalCount,
+  cardRatio,
   onSelectPhoto,
   onScrollToGallery,
 }: HeroCardFanProps) {
-  // 대표 사진(is_featured)을 우선 배치하고, 룰렛 풀을 최대 16장까지 구성
   const deckPhotos = useMemo(() => {
-    const featured = photos.filter((p) => p.is_featured);
-    const others = photos.filter((p) => !p.is_featured);
-    return [...featured, ...others].slice(0, 16);
+    const selected = photos
+      .filter((p) => p.is_featured)
+      .sort((a, b) => (a.hero_order ?? 0) - (b.hero_order ?? 0));
+
+    if (selected.length > 0) {
+      return selected;
+    }
+    return photos.slice(0, 7);
   }, [photos]);
 
-  const [viewport, setViewport] = useState<'mobile' | 'tablet' | 'desktop'>(
-    'desktop'
+  const [mounted, setMounted] = useState(false);
+  const [viewport, setViewport] = useState(
+    'desktop' as 'mobile' | 'tablet' | 'desktop'
   );
   const [wheelIndex, setWheelIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
-  const [poppedSlot, setPoppedSlot] = useState<number | null>(null);
-  const [edgeSpinDir, setEdgeSpinDir] = useState<-1 | 0 | 1>(0);
+  const [poppedSlot, setPoppedSlot] = useState(null as number | null);
+  const [edgeSpinDir, setEdgeSpinDir] = useState(0 as -1 | 0 | 1);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
-  const stageRef = useRef<HTMLDivElement>(null);
-  const dragStateRef = useRef<{
-    active: boolean;
-    startX: number;
-    moved: boolean;
-  }>({ active: false, startX: 0, moved: false });
+  const hasDealtRef = useRef(false);
+  const stageRef = useRef(null as HTMLDivElement | null);
+  const dragStateRef = useRef({
+    active: false,
+    startX: 0,
+    moved: false,
+  });
   const suppressClickRef = useRef(false);
 
   useEffect(() => {
@@ -72,11 +71,19 @@ export default function HeroCardFan({
     }
 
     handleResize();
+    setMounted(true);
+
+    const dealTimer = window.setTimeout(() => {
+      hasDealtRef.current = true;
+    }, 150);
+
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      window.clearTimeout(dealTimer);
+      window.removeEventListener('resize', handleResize);
+    };
   }, []);
 
-  // 마우스가 부채꼴 양끝에 머물 때 룰렛처럼 연속 회전
   useEffect(() => {
     if (edgeSpinDir === 0 || deckPhotos.length < 3) return;
 
@@ -97,6 +104,8 @@ export default function HeroCardFan({
   const count = deckPhotos.length;
   if (count === 0) return null;
 
+  const unifiedDims = getUnifiedHeroCardDimensions(cardRatio, viewport);
+
   const maxHalfSpan = viewport === 'mobile' ? 2 : 3;
   const halfSpan =
     count >= 3 ? Math.min(maxHalfSpan, Math.floor((count - 1) / 2)) : 0;
@@ -109,7 +118,6 @@ export default function HeroCardFan({
 
   const effectiveCenter = wheelIndex - dragOffset;
 
-  // 현재 중앙 기준 앞뒤 슬롯 생성 (양끝 +1 슬롯은 아래에서 룰렛처럼 솟아오르는 대기 슬롯)
   const slots: number[] = [];
   if (count === 1) {
     slots.push(0);
@@ -131,8 +139,8 @@ export default function HeroCardFan({
       : null;
   const spotlightPhoto = poppedPhoto ?? activeCenterPhoto;
 
-  function handleStagePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (count < 2) return;
+  function handleStagePointerDown(e: React.PointerEvent) {
+    if (!mounted || count < 2) return;
     if (e.pointerType === 'touch') {
       setIsTouchDevice(true);
     }
@@ -143,10 +151,10 @@ export default function HeroCardFan({
     };
   }
 
-  function handleStagePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+  function handleStagePointerMove(e: React.PointerEvent) {
+    if (!mounted) return;
     const drag = dragStateRef.current;
 
-    // 1) 드래그·스와이프 중일 때 실시간 룰렛 회전
     if (drag.active && count >= 2) {
       const dx = e.clientX - drag.startX;
       if (Math.abs(dx) > 10) {
@@ -158,7 +166,6 @@ export default function HeroCardFan({
       }
     }
 
-    // 2) 마우스가 부채꼴 왼쪽·오른쪽 끝 영역에 가면 자동 룰렛 회전
     if (e.pointerType === 'mouse' && !drag.active && count >= 3) {
       const el = stageRef.current;
       if (!el) return;
@@ -203,7 +210,6 @@ export default function HeroCardFan({
   function handleCardClick(slot: number, photoId: string) {
     if (suppressClickRef.current) return;
 
-    // 모바일 터치에서는 첫 탭에 카드가 뽑히듯 튀어나오고, 두 번째 탭에 갤러리로 이동
     if (isTouchDevice && poppedSlot !== slot) {
       setPoppedSlot(slot);
       return;
@@ -214,7 +220,6 @@ export default function HeroCardFan({
 
   return (
     <section className="relative flex min-h-[calc(100svh-4rem)] flex-col justify-between overflow-hidden border-b border-line px-4 py-8 sm:px-6 sm:py-10">
-      {/* 은은한 배경 스포트라이트 */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-60"
@@ -224,7 +229,6 @@ export default function HeroCardFan({
         }}
       />
 
-      {/* 상단 에디토리얼 타이틀 */}
       <div className="relative z-10 mx-auto max-w-2xl text-center">
         <p className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.24em] text-ink-subtle uppercase">
           <Sparkles className="h-3 w-3" />
@@ -239,7 +243,6 @@ export default function HeroCardFan({
         </p>
       </div>
 
-      {/* 중앙 부채형 카드 패 & 룰렛 스테이지 */}
       <div
         ref={stageRef}
         onPointerDown={handleStagePointerDown}
@@ -253,165 +256,195 @@ export default function HeroCardFan({
         }}
         className="relative mx-auto flex h-[340px] w-full max-w-5xl touch-pan-y items-center justify-center select-none sm:h-[420px]"
       >
-        {/* 좌우 끝 룰렛 회전 센서 힌트 (3장 이상일 때 표시) */}
-        {count >= 3 && (
+        {mounted ? (
           <>
-            <button
-              type="button"
-              aria-label="이전 대표 사진 돌리기"
-              onClick={() => setWheelIndex((prev) => prev - 1)}
-              className={`absolute left-1 z-40 flex h-11 w-11 items-center justify-center rounded-full border transition sm:left-3 ${
-                edgeSpinDir === -1
-                  ? 'scale-105 border-ink bg-ink text-canvas shadow-lg'
-                  : 'border-line bg-surface/80 text-ink-muted backdrop-blur-sm hover:border-line-strong hover:text-ink'
-              }`}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            {count >= 3 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="이전 대표 사진 돌리기"
+                  onClick={() => setWheelIndex((prev) => prev - 1)}
+                  className={`absolute left-1 z-40 flex h-11 w-11 items-center justify-center rounded-full border transition sm:left-3 ${
+                    edgeSpinDir === -1
+                      ? 'scale-105 border-ink bg-ink text-canvas shadow-lg'
+                      : 'border-line bg-surface/80 text-ink-muted backdrop-blur-sm hover:border-line-strong hover:text-ink'
+                  }`}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
 
-            <button
-              type="button"
-              aria-label="다음 대표 사진 돌리기"
-              onClick={() => setWheelIndex((prev) => prev + 1)}
-              className={`absolute right-1 z-40 flex h-11 w-11 items-center justify-center rounded-full border transition sm:right-3 ${
-                edgeSpinDir === 1
-                  ? 'scale-105 border-ink bg-ink text-canvas shadow-lg'
-                  : 'border-line bg-surface/80 text-ink-muted backdrop-blur-sm hover:border-line-strong hover:text-ink'
-              }`}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+                <button
+                  type="button"
+                  aria-label="다음 대표 사진 돌리기"
+                  onClick={() => setWheelIndex((prev) => prev + 1)}
+                  className={`absolute right-1 z-40 flex h-11 w-11 items-center justify-center rounded-full border transition sm:right-3 ${
+                    edgeSpinDir === 1
+                      ? 'scale-105 border-ink bg-ink text-canvas shadow-lg'
+                      : 'border-line bg-surface/80 text-ink-muted backdrop-blur-sm hover:border-line-strong hover:text-ink'
+                  }`}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            {slots.map((slot) => {
+              const deckIdx = ((slot % count) + count) % count;
+              const photo = deckPhotos[deckIdx];
+
+              let rel = slot - effectiveCenter;
+              if (count === 2) {
+                const parity = ((Math.round(effectiveCenter) % 2) + 2) % 2;
+                const ordered = parity === 0 ? slot : 1 - slot;
+                rel = ordered === 0 ? -0.58 : 0.58;
+              }
+
+              const absRel = Math.abs(rel);
+              const isVisible = count <= 2 || absRel <= halfSpan + 0.35;
+              const isPopped = poppedSlot === slot && edgeSpinDir === 0;
+
+              const angleDeg = rel * stepDeg;
+              const angleRad = (angleDeg * Math.PI) / 180;
+
+              const baseX = Math.sin(angleRad) * radius;
+              const baseY =
+                (1 - Math.cos(angleRad)) * radius +
+                (absRel > halfSpan ? (absRel - halfSpan) * 58 : 0);
+
+              const neighborSpread =
+                poppedSlot !== null && poppedSlot !== slot
+                  ? slot < poppedSlot
+                    ? -16
+                    : 16
+                  : 0;
+
+              const lift = viewport === 'mobile' ? 34 : 50;
+              const popX = isPopped ? Math.sin(angleRad) * lift : 0;
+              const popY = isPopped ? -Math.cos(angleRad) * lift - 10 : 0;
+
+              const targetX = round2(baseX + neighborSpread + popX);
+              const targetY = round2(baseY + popY);
+              const targetRotate = round2(
+                isPopped ? angleDeg * 0.6 : angleDeg
+              );
+              const targetScale = isPopped ? 1.08 : isVisible ? 1 : 0.84;
+              const targetOpacity = isVisible
+                ? 1
+                : round2(Math.max(0, 1 - (absRel - halfSpan) * 1.45));
+
+              const zIndex = isPopped
+                ? 80
+                : Math.max(1, 40 - Math.round(absRel * 8));
+
+              const cardMeta = [
+                photo.focal_length !== null ? `${photo.focal_length}mm` : null,
+                photo.aperture !== null ? `f/${photo.aperture}` : null,
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              return (
+                <motion.button
+                  key={count <= 2 ? `pair-${slot}` : `slot-${slot}`}
+                  type="button"
+                  onPointerEnter={(e) => {
+                    if (
+                      e.pointerType === 'mouse' &&
+                      isVisible &&
+                      edgeSpinDir === 0
+                    ) {
+                      setPoppedSlot(slot);
+                    }
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse' && poppedSlot === slot) {
+                      setPoppedSlot(null);
+                    }
+                  }}
+                  onClick={() => handleCardClick(slot, photo.id)}
+                  initial={
+                    hasDealtRef.current
+                      ? false
+                      : {
+                          opacity: 0,
+                          x: 0,
+                          y: 28,
+                          rotate: 0,
+                          scale: 0.94,
+                        }
+                  }
+                  animate={{
+                    x: targetX,
+                    y: targetY,
+                    rotate: targetRotate,
+                    scale: targetScale,
+                    opacity: targetOpacity,
+                  }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: dragStateRef.current.moved ? 420 : 230,
+                    damping: dragStateRef.current.moved ? 34 : 25,
+                    mass: 0.85,
+                  }}
+                  style={{
+                    zIndex,
+                    pointerEvents: isVisible ? 'auto' : 'none',
+                    boxShadow: 'var(--card-shadow)',
+                  }}
+                  className={`group absolute flex flex-col rounded-[4px] border bg-card-mat p-2 pb-2.5 text-left transition-colors ${
+                    isPopped
+                      ? 'border-ink ring-1 ring-ink/30'
+                      : 'border-line hover:border-line-strong'
+                  }`}
+                >
+                  <div
+                    style={{ width: unifiedDims.w, height: unifiedDims.h }}
+                    className="relative overflow-hidden rounded-[2px] bg-surface-muted"
+                  >
+                    <img
+                      src={getOptimizedImageUrl(photo.image_url, 900)}
+                      alt={photo.title ?? `대표 사진 #${deckIdx + 1}`}
+                      draggable={false}
+                      style={getHeroCroppedImageStyle({
+                        photoWidth: photo.width,
+                        photoHeight: photo.height,
+                        ratio: cardRatio,
+                        cropX: photo.hero_crop_x ?? 50,
+                        cropY: photo.hero_crop_y ?? 50,
+                        zoom: photo.hero_crop_zoom ?? 1,
+                      })}
+                    />
+
+                    {isPopped && (
+                      <span className="absolute right-2 bottom-2 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-medium text-canvas backdrop-blur-sm">
+                        {isTouchDevice
+                          ? '한 번 더 탭하여 감상 ↘'
+                          : '갤러리에서 열기 ↘'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    style={{ width: unifiedDims.w }}
+                    className="mt-2 flex items-center justify-between gap-2 px-0.5 font-mono text-[10px] text-ink-subtle"
+                  >
+                    <span>NO.{String(deckIdx + 1).padStart(2, '0')}</span>
+                    <span className="truncate">
+                      {cardMeta || photo.camera_model || 'ARCHIVE'}
+                    </span>
+                  </div>
+                </motion.button>
+              );
+            })}
           </>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="h-56 w-44 rounded-[4px] border border-line/60 bg-card-mat/40"
+          />
         )}
-
-        {/* 부채형 카드 렌더링 */}
-        {slots.map((slot) => {
-          const deckIdx = ((slot % count) + count) % count;
-          const photo = deckPhotos[deckIdx];
-
-          let rel = slot - effectiveCenter;
-          if (count === 2) {
-            const parity = ((Math.round(effectiveCenter) % 2) + 2) % 2;
-            const ordered = parity === 0 ? slot : 1 - slot;
-            rel = ordered === 0 ? -0.58 : 0.58;
-          }
-
-          const absRel = Math.abs(rel);
-          const isVisible = count <= 2 || absRel <= halfSpan + 0.35;
-          const isPopped = poppedSlot === slot && edgeSpinDir === 0;
-
-          const angleDeg = rel * stepDeg;
-          const angleRad = (angleDeg * Math.PI) / 180;
-
-          const baseX = Math.sin(angleRad) * radius;
-          const baseY =
-            (1 - Math.cos(angleRad)) * radius +
-            (absRel > halfSpan ? (absRel - halfSpan) * 58 : 0);
-
-          // 선택된 카드 양옆 카드를 살짝 벌려 손에서 카드를 뽑는 느낌 강조
-          const neighborSpread =
-            poppedSlot !== null && poppedSlot !== slot
-              ? slot < poppedSlot
-                ? -16
-                : 16
-              : 0;
-
-          const lift = viewport === 'mobile' ? 34 : 50;
-          const popX = isPopped ? Math.sin(angleRad) * lift : 0;
-          const popY = isPopped ? -Math.cos(angleRad) * lift - 10 : 0;
-
-          const dims = getCardImageDimensions(
-            photo.width,
-            photo.height,
-            viewport
-          );
-
-          const zIndex = isPopped
-            ? 80
-            : Math.max(1, 40 - Math.round(absRel * 8));
-
-          const cardMeta = [
-            photo.focal_length !== null ? `${photo.focal_length}mm` : null,
-            photo.aperture !== null ? `f/${photo.aperture}` : null,
-          ]
-            .filter(Boolean)
-            .join(' ');
-
-          return (
-            <motion.button
-              key={count <= 2 ? `pair-${slot}` : `slot-${slot}`}
-              type="button"
-              onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse' && isVisible && edgeSpinDir === 0) {
-                  setPoppedSlot(slot);
-                }
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType === 'mouse' && poppedSlot === slot) {
-                  setPoppedSlot(null);
-                }
-              }}
-              onClick={() => handleCardClick(slot, photo.id)}
-              initial={false}
-              animate={{
-                x: baseX + neighborSpread + popX,
-                y: baseY + popY,
-                rotate: isPopped ? angleDeg * 0.6 : angleDeg,
-                scale: isPopped ? 1.08 : isVisible ? 1 : 0.84,
-                opacity: isVisible
-                  ? 1
-                  : Math.max(0, 1 - (absRel - halfSpan) * 1.45),
-              }}
-              transition={{
-                type: 'spring',
-                stiffness: dragStateRef.current.moved ? 420 : 230,
-                damping: dragStateRef.current.moved ? 34 : 25,
-                mass: 0.85,
-              }}
-              style={{
-                zIndex,
-                pointerEvents: isVisible ? 'auto' : 'none',
-                boxShadow: 'var(--card-shadow)',
-              }}
-              className={`group absolute flex flex-col rounded-[4px] border bg-card-mat p-2 pb-2.5 text-left transition-colors ${
-                isPopped
-                  ? 'border-ink ring-1 ring-ink/30'
-                  : 'border-line hover:border-line-strong'
-              }`}
-            >
-              <div
-                style={{ width: dims.w, height: dims.h }}
-                className="relative overflow-hidden rounded-[2px] bg-surface-muted"
-              >
-                <img
-                  src={getOptimizedImageUrl(photo.image_url, 900)}
-                  alt={photo.title ?? `대표 사진 #${deckIdx + 1}`}
-                  draggable={false}
-                  className="h-full w-full object-contain"
-                />
-
-                {isPopped && (
-                  <span className="absolute right-2 bottom-2 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-medium text-canvas backdrop-blur-sm">
-                    {isTouchDevice ? '한 번 더 탭하여 감상 ↘' : '갤러리에서 열기 ↘'}
-                  </span>
-                )}
-              </div>
-
-              <div
-                style={{ width: dims.w }}
-                className="mt-2 flex items-center justify-between gap-2 px-0.5 font-mono text-[10px] text-ink-subtle"
-              >
-                <span>NO.{String(deckIdx + 1).padStart(2, '0')}</span>
-                <span className="truncate">
-                  {cardMeta || photo.camera_model || 'ARCHIVE'}
-                </span>
-              </div>
-            </motion.button>
-          );
-        })}
       </div>
 
-      {/* 하단 현재 포커스 사진 정보 및 갤러리 스크롤 안내 */}
       <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center gap-3 text-center">
         <div className="min-h-[38px]">
           {spotlightPhoto && (

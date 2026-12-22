@@ -1,9 +1,11 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Camera, Moon, Sun, Upload } from 'lucide-react';
+import { Camera, Moon, Settings, Sun } from 'lucide-react';
 import { useTheme } from '@/components/layout/ThemeProvider';
+import { supabase } from '@/lib/supabase';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Gallery' },
@@ -14,6 +16,27 @@ const NAV_ITEMS = [
 export default function Header() {
   const pathname = usePathname();
   const { theme, mounted, toggleTheme } = useTheme();
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (ignore) return;
+      setIsAdmin(Boolean(data.session));
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setIsAdmin(Boolean(nextSession));
+    });
+
+    return () => {
+      ignore = true;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md transition-colors duration-300">
@@ -68,14 +91,17 @@ export default function Header() {
             )}
           </button>
 
-          <Link
-            href="/admin"
-            title="사진 업로드"
-            className="ml-0.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink-muted transition hover:border-line-strong hover:text-ink"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Upload</span>
-          </Link>
+          {isAdmin && (
+            <Link
+              href="/admin"
+              title="관리자 페이지"
+              className="ml-0.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-line-strong"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <Settings className="h-3.5 w-3.5 text-ink-muted" />
+              <span className="hidden sm:inline">Admin</span>
+            </Link>
+          )}
         </nav>
       </div>
     </header>

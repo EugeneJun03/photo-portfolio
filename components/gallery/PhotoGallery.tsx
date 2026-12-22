@@ -1,19 +1,28 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Upload } from 'lucide-react';
 import FilterBar from '@/components/gallery/FilterBar';
 import HeroCardFan from '@/components/gallery/HeroCardFan';
 import Lightbox, { type LaunchOrigin } from '@/components/gallery/Lightbox';
 import { useSmoothScroll } from '@/components/layout/SmoothScroll';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
-import type { PhotoFilters, PhotoWithSeries, Series } from '@/types/photo';
+import type {
+  HeroCardRatio,
+  PhotoFilters,
+  PhotoWithSeries,
+  Series,
+} from '@/types/photo';
 
 interface PhotoGalleryProps {
   photos: PhotoWithSeries[];
   seriesList: Series[];
+  heroCardRatio: HeroCardRatio;
+}
+
+interface GalleryColumnItem {
+  photo: PhotoWithSeries;
+  index: number;
 }
 
 function matchesFilters(photo: PhotoWithSeries, filters: PhotoFilters) {
@@ -40,18 +49,19 @@ function matchesFilters(photo: PhotoWithSeries, filters: PhotoFilters) {
 export default function PhotoGallery({
   photos,
   seriesList,
+  heroCardRatio,
 }: PhotoGalleryProps) {
   const { scrollToElement } = useSmoothScroll();
 
-  const [filters, setFilters] = useState<PhotoFilters>({});
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [spotlightId, setSpotlightId] = useState<string | null>(null);
-  const [launchOrigin, setLaunchOrigin] = useState<LaunchOrigin | null>(null);
+  const [filters, setFilters] = useState({} as PhotoFilters);
+  const [selectedIndex, setSelectedIndex] = useState(null as number | null);
+  const [spotlightId, setSpotlightId] = useState(null as string | null);
+  const [launchOrigin, setLaunchOrigin] = useState(null as LaunchOrigin | null);
   const [columnCount, setColumnCount] = useState(3);
 
-  const gallerySectionRef = useRef<HTMLElement>(null);
+  const gallerySectionRef = useRef(null as HTMLElement | null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
-  const timersRef = useRef<number[]>([]);
+  const timersRef = useRef([] as number[]);
 
   function clearPendingTimers() {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -83,8 +93,10 @@ export default function PhotoGallery({
   }, [photos, filters]);
 
   const columns = useMemo(() => {
-    const cols: Array<Array<{ photo: PhotoWithSeries; index: number }>> =
-      Array.from({ length: columnCount }, () => []);
+    const cols: GalleryColumnItem[][] = Array.from(
+      { length: columnCount },
+      () => []
+    );
     const heights = Array.from({ length: columnCount }, () => 0);
 
     filteredPhotos.forEach((photo, index) => {
@@ -125,8 +137,6 @@ export default function PhotoGallery({
     setSelectedIndex(targetIndex);
   }
 
-  // 히어로 부채꼴 카드에서 사진 선택 시:
-  // 1) 아래 갤러리 카드 위치로 스크롤 → 2) 사진 셀렉 하이라이트 → 3) 그 위치에서 확대 진입
   function handleHeroSelectPhoto(photoId: string) {
     clearPendingTimers();
 
@@ -156,7 +166,6 @@ export default function PhotoGallery({
         scrollToElement(cardEl, {
           duration: 1.05,
           onComplete: () => {
-            // 방문자가 "아래 갤러리의 이 사진이 선택됐다"고 인지할 짧은 박자 후 확대
             const openTimer = window.setTimeout(() => {
               captureOriginAndOpen(photoId, targetIndex);
               const clearTimer = window.setTimeout(() => {
@@ -191,17 +200,10 @@ export default function PhotoGallery({
     return (
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-28 text-center">
-          <p className="text-sm text-ink">아직 업로드된 사진이 없습니다.</p>
+          <p className="text-sm text-ink">아직 공개된 사진이 없습니다.</p>
           <p className="mt-1 text-xs text-ink-muted">
-            관리자 페이지에서 첫 사진을 올려 포트폴리오를 시작해 보세요.
+            곧 새로운 사진 아카이브가 업데이트될 예정입니다.
           </p>
-          <Link
-            href="/admin"
-            className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-canvas transition hover:opacity-85"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            사진 업로드하러 가기
-          </Link>
         </div>
       </div>
     );
@@ -209,15 +211,14 @@ export default function PhotoGallery({
 
   return (
     <div>
-      {/* 풀스크린 부채형 카드 패 & 룰렛 히어로 */}
       <HeroCardFan
         photos={photos}
         totalCount={photos.length}
+        cardRatio={heroCardRatio}
         onSelectPhoto={handleHeroSelectPhoto}
         onScrollToGallery={handleScrollToGallery}
       />
 
-      {/* 하단 전체 Masonry 아카이브 섹션 */}
       <section
         ref={gallerySectionRef}
         id="gallery-archive"

@@ -9,22 +9,26 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Sparkles,
   Upload,
+  UserRound,
 } from 'lucide-react';
+import HeroDeckManager from '@/components/admin/HeroDeckManager';
 import PhotoManager from '@/components/admin/PhotoManager';
 import PhotoUploader from '@/components/admin/PhotoUploader';
+import ProfileEditor from '@/components/admin/ProfileEditor';
 import { supabase } from '@/lib/supabase';
 
-type AdminTab = 'upload' | 'manage';
+type AdminTab = 'upload' | 'manage' | 'hero' | 'profile';
 
 export default function AdminPage() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState(null as Session | null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [activeTab, setActiveTab] = useState<AdminTab>('upload');
+  const [activeTab, setActiveTab] = useState('upload' as AdminTab);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(null as string | null);
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
@@ -87,7 +91,7 @@ export default function AdminPage() {
             <div>
               <h1 className="text-lg font-semibold">Admin Login</h1>
               <p className="text-xs text-neutral-400">
-                사진 업로드는 관리자 계정만 가능합니다.
+                포트폴리오 관리는 관리자 계정만 가능합니다.
               </p>
             </div>
           </div>
@@ -119,9 +123,7 @@ export default function AdminPage() {
               />
             </div>
 
-            {authError && (
-              <p className="text-xs text-red-400">{authError}</p>
-            )}
+            {authError && <p className="text-xs text-red-400">{authError}</p>}
 
             <button
               type="submit"
@@ -158,7 +160,7 @@ export default function AdminPage() {
               갤러리로 돌아가기
             </Link>
             <h1 className="text-2xl font-semibold tracking-tight">
-              Photo Admin
+              Portfolio Studio
             </h1>
             <p className="mt-0.5 text-xs text-neutral-400">
               {session.user.email} 로그인됨
@@ -166,8 +168,7 @@ export default function AdminPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 업로드 / 사진 관리 탭 전환 */}
-            <div className="inline-flex rounded-xl border border-neutral-800 bg-neutral-900 p-1">
+            <div className="flex flex-wrap rounded-xl border border-neutral-800 bg-neutral-900 p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('upload')}
@@ -190,7 +191,31 @@ export default function AdminPage() {
                 }`}
               >
                 <Images className="h-3.5 w-3.5" />
-                사진 관리 (수정·삭제)
+                사진 관리
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('hero')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'hero'
+                    ? 'bg-white text-neutral-950'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                히어로 카드덱
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'profile'
+                    ? 'bg-white text-neutral-950'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <UserRound className="h-3.5 w-3.5" />
+                소개 편집
               </button>
             </div>
 
@@ -205,7 +230,10 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {activeTab === 'upload' ? <PhotoUploader /> : <PhotoManager />}
+        {activeTab === 'upload' && <PhotoUploader />}
+        {activeTab === 'manage' && <PhotoManager />}
+        {activeTab === 'hero' && <HeroDeckManager />}
+        {activeTab === 'profile' && <ProfileEditor />}
       </div>
     </main>
   );

@@ -1,12 +1,13 @@
 import Header from '@/components/layout/Header';
 import PhotoGallery from '@/components/gallery/PhotoGallery';
+import { normalizeHeroRatio } from '@/lib/heroCrop';
 import { supabase } from '@/lib/supabase';
 import type { PhotoWithSeries, Series } from '@/types/photo';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [photosResult, seriesResult] = await Promise.all([
+  const [photosResult, seriesResult, profileResult] = await Promise.all([
     supabase
       .from('photos')
       .select('*, series:series_id (id, title, slug)')
@@ -17,6 +18,11 @@ export default async function HomePage() {
       .select('*')
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false }),
+    supabase
+      .from('site_profile')
+      .select('hero_card_ratio')
+      .eq('id', 1)
+      .maybeSingle(),
   ]);
 
   const photos: PhotoWithSeries[] = (photosResult.data ?? []).map((row) => ({
@@ -27,12 +33,19 @@ export default async function HomePage() {
   }));
 
   const seriesList: Series[] = (seriesResult.data ?? []) as Series[];
+  const heroCardRatio = normalizeHeroRatio(
+    profileResult.data?.hero_card_ratio
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <Header />
       <main>
-        <PhotoGallery photos={photos} seriesList={seriesList} />
+        <PhotoGallery
+          photos={photos}
+          seriesList={seriesList}
+          heroCardRatio={heroCardRatio}
+        />
       </main>
     </div>
   );

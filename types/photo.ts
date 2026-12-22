@@ -50,6 +50,12 @@ export interface Photo {
   is_featured: boolean;
   sort_order: number;
   created_at: string;
+
+  // 1) 기존 export interface Photo { ... } 안쪽에 아래 4줄 추가
+  hero_crop_x?: number;
+  hero_crop_y?: number;
+  hero_crop_zoom?: number;
+  hero_order?: number;
 }
 
 // Supabase에서 연작 정보까지 함께 조회(join)할 때 사용
@@ -92,4 +98,21 @@ export interface PhotoFilters {
   cameraModel?: string | null; // 예: "ILCE-7M4"
   focalLength?: number | null; // 예: 35
   tag?: string | null;         // 예: "야경"
+}
+
+// 2) types/photo.ts 파일 맨 아래에 추가
+export type HeroCardRatio = '3:4' | '4:5' | '1:1' | '4:3';
+
+export interface SiteProfile {
+  id: number;
+  name: string;
+  role: string;
+  location: string;
+  headline: string;
+  bio: string;
+  instagram_handle: string;
+  instagram_url: string;
+  email: string;
+  hero_card_ratio: HeroCardRatio;
+  updated_at?: string;
 }
