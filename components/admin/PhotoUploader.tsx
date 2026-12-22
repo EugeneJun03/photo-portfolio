@@ -6,12 +6,17 @@ import {
   CheckCircle2,
   FolderPlus,
   Loader2,
+  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { extractExif } from '@/lib/exif';
+import {
+  CLOUDINARY_MAX_BYTES,
+  compressImageIfNeeded,
+} from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
 import {
   PHOTO_CATEGORIES,
@@ -20,7 +25,7 @@ import {
   type SeriesInsert,
 } from '@/types/photo';
 
-type UploadStatus = 'idle' | 'uploading' | 'done' | 'error';
+type UploadStatus = 'idle' | 'compressing' | 'uploading' | 'done' | 'error';
 
 interface UploadItem {
   id: string;
@@ -29,6 +34,7 @@ interface UploadItem {
   status: UploadStatus;
   errorMessage: string | null;
   exifLoading: boolean;
+  compressedSize: number | null;
   // 입력 폼 필드
   title: string;
   caption: string;
@@ -90,22 +96,22 @@ function formatFileSize(bytes: number): string {
 }
 
 export default function PhotoUploader() {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const previewUrlsRef = useRef<Set<string>>(new Set());
+  const fileInputRef = useRef(null as HTMLInputElement | null);
+  const previewUrlsRef = useRef(new Set<string>());
 
-  const [items, setItems] = useState<UploadItem[]>([]);
+  const [items, setItems] = useState([] as UploadItem[]);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [globalError, setGlobalError] = useState(null as string | null);
 
   // 연작 목록 & 빠른 생성 상태
-  const [seriesList, setSeriesList] = useState<Series[]>([]);
+  const [seriesList, setSeriesList] = useState([] as Series[]);
   const [showNewSeries, setShowNewSeries] = useState(false);
   const [newSeriesTitle, setNewSeriesTitle] = useState('');
   const [newSeriesSlug, setNewSeriesSlug] = useState('');
   const [newSeriesDesc, setNewSeriesDesc] = useState('');
   const [creatingSeries, setCreatingSeries] = useState(false);
-  const [seriesMessage, setSeriesMessage] = useState<string | null>(null);
+  const [seriesMessage, setSeriesMessage] = useState(null as string | null);
 
   // 언마운트 시 미리보기 Blob URL 메모리 해제
   useEffect(() => {
@@ -135,7 +141,7 @@ export default function PhotoUploader() {
       setSeriesList((data ?? []) as Series[]);
     }
 
-    loadSeries();
+    void loadSeries();
     return () => {
       ignore = true;
     };
@@ -191,6 +197,7 @@ export default function PhotoUploader() {
         status: 'idle',
         errorMessage: null,
         exifLoading: true,
+        compressedSize: null,
         title: '',
         caption: '',
         category: 'street',
@@ -211,7 +218,7 @@ export default function PhotoUploader() {
 
     setItems((prev) => [...newItems, ...prev]);
 
-    // Cloudinary 업로드 전에 원본 파일에서 EXIF 자동 추출
+    // 1단계: 압축이나 업로드 전에 원본 파일에서 EXIF 메타데이터를 먼저 추출
     await Promise.all(
       newItems.map(async (item) => {
         const exif = await extractExif(item.file);
@@ -229,21 +236,6 @@ export default function PhotoUploader() {
         });
       })
     );
-  }
-
-  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files?.length) {
-      void addFiles(e.dataTransfer.files);
-    }
-  }
-
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    if (e.target.files?.length) {
-      void addFiles(e.target.files);
-      e.target.value = '';
-    }
   }
 
   async function handleCreateSeries(e: React.FormEvent) {
@@ -294,19 +286,35 @@ export default function PhotoUploader() {
   }
 
   async function uploadSingleItem(item: UploadItem) {
-    updateItem(item.id, { status: 'uploading', errorMessage: null });
-
     try {
-      // 1) Cloudinary에 원본 비율 유지하며 업로드
-      const uploaded = await uploadToCloudinary(item.file);
+      let fileToUpload = item.file;
 
-      // 2) 태그 파싱 (쉼표 기준 분리)
+      // 2단계: 10MB 초과 파일만 원본 비율을 유지하며 고화질 압축
+      if (item.file.size > CLOUDINARY_MAX_BYTES) {
+        updateItem(item.id, { status: 'compressing', errorMessage: null });
+        // 상태 문구가 화면에 먼저 그려지도록 한 프레임 양보
+        await new Promise((resolve) => window.setTimeout(resolve, 20));
+
+        const compressed = await compressImageIfNeeded(item.file);
+        fileToUpload = compressed.file;
+
+        updateItem(item.id, {
+          compressedSize: compressed.wasCompressed
+            ? compressed.finalSize
+            : null,
+        });
+      }
+
+      // 3단계: Cloudinary에 이미지 업로드
+      updateItem(item.id, { status: 'uploading', errorMessage: null });
+      const uploaded = await uploadToCloudinary(fileToUpload);
+
+      // 4단계: 태그 파싱 및 미리 추출해 둔 EXIF와 함께 Supabase 저장
       const tags = item.tagsInput
         .split(',')
         .map((tag) => tag.trim())
         .filter(Boolean);
 
-      // 3) Supabase photos 테이블에 메타데이터 저장
       const payload: PhotoInsert = {
         title: cleanText(item.title),
         caption: cleanText(item.caption),
@@ -338,7 +346,9 @@ export default function PhotoUploader() {
       updateItem(item.id, { status: 'done', errorMessage: null });
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : '업로드 중 오류가 발생했습니다.';
+        error instanceof Error
+          ? error.message
+          : '업로드 중 오류가 발생했습니다.';
       updateItem(item.id, { status: 'error', errorMessage: message });
     }
   }
@@ -361,6 +371,7 @@ export default function PhotoUploader() {
     (item) => item.status === 'idle' || item.status === 'error'
   ).length;
   const doneCount = items.filter((item) => item.status === 'done').length;
+  const anyExifLoading = items.some((item) => item.exifLoading);
 
   const inputClass =
     'w-full rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
@@ -440,7 +451,9 @@ export default function PhotoUploader() {
                 disabled={creatingSeries}
                 className="inline-flex items-center gap-2 rounded-lg bg-neutral-100 px-4 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-white disabled:opacity-50"
               >
-                {creatingSeries && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {creatingSeries && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
                 연작 저장
               </button>
             </div>
@@ -459,7 +472,13 @@ export default function PhotoUploader() {
           setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          if (e.dataTransfer.files?.length) {
+            void addFiles(e.dataTransfer.files);
+          }
+        }}
         onClick={() => fileInputRef.current?.click()}
         className={`cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition ${
           isDragging
@@ -472,7 +491,12 @@ export default function PhotoUploader() {
           type="file"
           accept="image/*"
           multiple
-          onChange={handleFileChange}
+          onChange={(e) => {
+            if (e.target.files?.length) {
+              void addFiles(e.target.files);
+              e.target.value = '';
+            }
+          }}
           className="hidden"
         />
         <Upload className="mx-auto mb-3 h-8 w-8 text-neutral-400" />
@@ -480,7 +504,7 @@ export default function PhotoUploader() {
           사진을 이곳에 드래그하거나 클릭해서 선택하세요
         </p>
         <p className="mt-1 text-xs text-neutral-400">
-          여러 장을 한 번에 올릴 수 있으며, 업로드 전 EXIF(카메라·렌즈·촬영일)를 자동으로 읽어옵니다.
+          원본에서 EXIF를 먼저 추출하며, 10MB가 넘는 사진만 원본 비율 그대로 고화질 자동 압축해 업로드합니다.
         </p>
       </div>
 
@@ -511,14 +535,19 @@ export default function PhotoUploader() {
             )}
             <button
               type="button"
-              onClick={handleUploadAll}
-              disabled={isSubmitting || pendingCount === 0}
+              onClick={() => void handleUploadAll()}
+              disabled={isSubmitting || anyExifLoading || pendingCount === 0}
               className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200 disabled:opacity-50"
             >
-              {isSubmitting ? (
+              {anyExifLoading ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  업로드 중...
+                  EXIF 추출 중...
+                </>
+              ) : isSubmitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  처리 및 업로드 중...
                 </>
               ) : (
                 `선택한 ${pendingCount}장 저장하기`
@@ -531,7 +560,10 @@ export default function PhotoUploader() {
       {/* 업로드 대기 목록 카드 */}
       <div className="space-y-4">
         {items.map((item) => {
-          const locked = item.status === 'uploading' || item.status === 'done';
+          const isBusy =
+            item.status === 'compressing' || item.status === 'uploading';
+          const locked = isBusy || item.status === 'done';
+          const isOverLimit = item.file.size > CLOUDINARY_MAX_BYTES;
 
           return (
             <article
@@ -541,7 +573,6 @@ export default function PhotoUploader() {
               {/* 왼쪽: 원본 비율 유지 미리보기 */}
               <div className="flex flex-col gap-3">
                 <div className="flex min-h-[180px] items-center justify-center overflow-hidden rounded-xl bg-neutral-950 p-2">
-                  {/* Blob 미리보기라 img 태그 사용 */}
                   <img
                     src={item.previewUrl}
                     alt={item.file.name}
@@ -549,19 +580,29 @@ export default function PhotoUploader() {
                   />
                 </div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-0.5">
                     <p className="truncate text-xs font-medium text-neutral-200">
                       {item.file.name}
                     </p>
                     <p className="text-[11px] text-neutral-500">
-                      {formatFileSize(item.file.size)}
+                      {item.compressedSize !== null
+                        ? `${formatFileSize(item.file.size)} → ${formatFileSize(
+                            item.compressedSize
+                          )} (고화질 압축)`
+                        : formatFileSize(item.file.size)}
                       {item.exifLoading ? ' · EXIF 분석 중...' : ''}
                     </p>
+                    {isOverLimit && item.compressedSize === null && (
+                      <p className="inline-flex items-center gap-1 text-[11px] text-amber-400/90">
+                        <Sparkles className="h-3 w-3" />
+                        10MB 초과 · 저장 시 자동 최적화
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => removeItem(item.id)}
-                    disabled={item.status === 'uploading'}
+                    disabled={isBusy}
                     className="rounded-lg p-1.5 text-neutral-400 transition hover:bg-neutral-800 hover:text-red-400 disabled:opacity-40"
                     title="목록에서 제거"
                   >
@@ -570,6 +611,12 @@ export default function PhotoUploader() {
                 </div>
 
                 {/* 상태 배지 */}
+                {item.status === 'compressing' && (
+                  <p className="inline-flex items-center gap-1.5 text-xs text-amber-300">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    원본 비율 유지 고화질 압축 중...
+                  </p>
+                )}
                 {item.status === 'uploading' && (
                   <p className="inline-flex items-center gap-1.5 text-xs text-sky-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -677,8 +724,8 @@ export default function PhotoUploader() {
 
                 {/* EXIF 자동 추출 값 (수동 수정 가능) */}
                 <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3">
-                  <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-                    EXIF Metadata (자동 추출 · 수정 가능)
+                  <p className="mb-2.5 text-[11px] font-medium tracking-wider text-neutral-500 uppercase">
+                    EXIF Metadata (원본 기준 자동 추출 · 수정 가능)
                   </p>
                   <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
                     <div>
