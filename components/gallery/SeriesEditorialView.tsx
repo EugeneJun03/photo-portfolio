@@ -194,11 +194,15 @@ export default function SeriesEditorialView({
                     isPortrait ? 'max-w-2xl' : 'w-full'
                   }`}
                 >
-                  <div className="overflow-hidden rounded-[2px] bg-surface-muted">
+                  <div
+                    data-photo-guard
+                    className="photo-guard relative overflow-hidden rounded-[2px] bg-surface-muted"
+                  >
                     <img
                       src={getOptimizedImageUrl(photo.image_url, 1800)}
                       alt={photo.title ?? `${series.title} #${index + 1}`}
                       loading={index < 2 ? 'eager' : 'lazy'}
+                      draggable={false}
                       className="h-auto w-full object-contain transition duration-500 ease-out group-hover:scale-[1.01]"
                     />
                   </div>

@@ -281,6 +281,7 @@ export default function PhotoGallery({
                     return (
                       <motion.figure
                         key={photo.id}
+                        data-photo-guard
                         ref={(el) => {
                           if (el) {
                             cardRefs.current.set(photo.id, el);
@@ -301,7 +302,7 @@ export default function PhotoGallery({
                           ease: [0.22, 1, 0.36, 1] as const,
                         }}
                         onClick={() => captureOriginAndOpen(photo.id, index)}
-                        className={`group relative cursor-zoom-in overflow-hidden rounded-[3px] bg-surface-muted ring-1 transition-shadow duration-300 ${
+                        className={`photo-guard group relative cursor-zoom-in overflow-hidden rounded-[3px] bg-surface-muted ring-1 transition-shadow duration-300 ${
                           isSpotlighted
                             ? 'z-20 shadow-2xl ring-2 ring-ink'
                             : 'ring-line hover:ring-line-strong'
@@ -317,16 +318,17 @@ export default function PhotoGallery({
                           src={getOptimizedImageUrl(photo.image_url, 1200)}
                           alt={photo.title ?? '포트폴리오 사진'}
                           loading="lazy"
+                          draggable={false}
                           className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.025]"
                         />
 
                         {isSpotlighted && (
-                          <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-ink px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-canvas uppercase shadow-md">
+                          <div className="pointer-events-none absolute top-3 left-3 z-20 rounded-full bg-ink px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-canvas uppercase shadow-md">
                             Selected
                           </div>
                         )}
 
-                        <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                        <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
                           {photo.title && (
                             <p className="truncate text-sm font-medium text-white">
                               {photo.title}

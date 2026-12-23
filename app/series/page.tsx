@@ -117,12 +117,16 @@ export default async function SeriesListPage() {
                   className="group block space-y-4"
                 >
                   <div className="rounded-[4px] border border-line bg-card-mat p-2.5 transition-colors duration-300 group-hover:border-line-strong">
-                    <div className="relative aspect-[16/10] overflow-hidden rounded-[2px] bg-surface-muted">
+                    <div
+                      data-photo-guard
+                      className="photo-guard relative aspect-[16/10] overflow-hidden rounded-[2px] bg-surface-muted"
+                    >
                       {coverUrl ? (
                         <img
                           src={getOptimizedImageUrl(coverUrl, 1400)}
                           alt={series.title}
                           loading="lazy"
+                          draggable={false}
                           className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.03]"
                         />
                       ) : (
@@ -131,7 +135,7 @@ export default async function SeriesListPage() {
                         </div>
                       )}
 
-                      <span className="absolute top-3 left-3 rounded-full border border-line/80 bg-canvas/85 px-2.5 py-0.5 font-serif text-xs italic text-ink backdrop-blur-sm">
+                      <span className="pointer-events-none absolute top-3 left-3 z-20 rounded-full border border-line/80 bg-canvas/85 px-2.5 py-0.5 font-serif text-xs italic text-ink backdrop-blur-sm">
                         No.{String(index + 1).padStart(2, '0')}
                       </span>
                     </div>

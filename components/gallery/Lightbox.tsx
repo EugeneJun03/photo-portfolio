@@ -48,7 +48,7 @@ export default function Lightbox({
   launchOrigin,
 }: LightboxProps) {
   const [showInfo, setShowInfo] = useState(true);
-  const swipeStartXRef = useRef<number | null>(null);
+  const swipeStartXRef = useRef(null as number | null);
 
   const photo = currentIndex !== null ? photos[currentIndex] ?? null : null;
   const hasPrev = currentIndex !== null && currentIndex > 0;
@@ -120,7 +120,8 @@ export default function Lightbox({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.28 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex flex-col justify-between bg-neutral-950/95 backdrop-blur-md"
+          onContextMenu={(e) => e.preventDefault()}
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-neutral-950/95 backdrop-blur-md select-none"
         >
           {/* 상단 컨트롤 바 */}
           <div
@@ -155,14 +156,15 @@ export default function Lightbox({
             </div>
           </div>
 
-          {/* 중앙 원본 비율 뷰어 (모바일 좌우 스와이프 지원) */}
+          {/* 중앙 원본 비율 뷰어 (투명 보호막 & 모바일 좌우 스와이프 지원) */}
           <div
             onTouchStart={(e) => {
               swipeStartXRef.current = e.touches[0]?.clientX ?? null;
             }}
             onTouchEnd={(e) => {
               if (swipeStartXRef.current === null) return;
-              const endX = e.changedTouches[0]?.clientX ?? swipeStartXRef.current;
+              const endX =
+                e.changedTouches[0]?.clientX ?? swipeStartXRef.current;
               const diff = endX - swipeStartXRef.current;
               swipeStartXRef.current = null;
 
@@ -182,7 +184,7 @@ export default function Lightbox({
                   e.stopPropagation();
                   onSelectIndex(currentIndex - 1);
                 }}
-                className="absolute left-3 z-10 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:left-5"
+                className="absolute left-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:left-5"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -191,6 +193,7 @@ export default function Lightbox({
             <AnimatePresence mode="wait">
               <motion.div
                 key={photo.id}
+                data-photo-guard
                 initial={
                   isFromCardOrigin && launchOrigin
                     ? {
@@ -215,11 +218,12 @@ export default function Lightbox({
                       }
                 }
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-full max-w-full items-center justify-center"
+                className="photo-guard relative flex max-h-full max-w-full items-center justify-center"
               >
                 <img
                   src={getOptimizedImageUrl(photo.image_url, 2200)}
                   alt={photo.title ?? '포트폴리오 사진'}
+                  draggable={false}
                   className="max-h-[76vh] w-auto max-w-[92vw] rounded-[2px] object-contain shadow-2xl"
                 />
               </motion.div>
@@ -233,7 +237,7 @@ export default function Lightbox({
                   e.stopPropagation();
                   onSelectIndex(currentIndex + 1);
                 }}
-                className="absolute right-3 z-10 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:right-5"
+                className="absolute right-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:right-5"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -291,25 +295,26 @@ export default function Lightbox({
                     </div>
                   </div>
 
-                  {(photo.camera_model || photo.lens_model || exifSummary) && (
-                    <div className="space-y-0.5 text-left sm:text-right">
-                      {(photo.camera_model || photo.lens_model) && (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-200">
-                          <Camera className="h-3.5 w-3.5 text-neutral-500" />
-                          <span>
-                            {[photo.camera_model, photo.lens_model]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </p>
-                      )}
-                      {exifSummary && (
-                        <p className="font-mono text-[11px] text-neutral-400">
-                          {exifSummary}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  <div className="space-y-0.5 text-left sm:text-right">
+                    {(photo.camera_model || photo.lens_model) && (
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-200">
+                        <Camera className="h-3.5 w-3.5 text-neutral-500" />
+                        <span>
+                          {[photo.camera_model, photo.lens_model]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </p>
+                    )}
+                    {exifSummary && (
+                      <p className="font-mono text-[11px] text-neutral-400">
+                        {exifSummary}
+                      </p>
+                    )}
+                    <p className="pt-0.5 font-mono text-[10px] text-neutral-600">
+                      © All rights reserved
+                    </p>
+                  </div>
                 </div>
               </motion.div>
             )}

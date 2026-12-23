@@ -48,3 +48,27 @@ body {
   color: var(--ink);
   transition: background-color 0.35s ease, color 0.35s ease;
 }
+
+/* 사진 보호: 실제 이미지 포인터 접근 차단 + 상단 투명 보호막 */
+.photo-guard {
+  position: relative;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.photo-guard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: transparent;
+}
+
+.photo-guard img {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}

@@ -398,8 +398,9 @@ export default function HeroCardFan({
                   }`}
                 >
                   <div
+                    data-photo-guard
                     style={{ width: unifiedDims.w, height: unifiedDims.h }}
-                    className="relative overflow-hidden rounded-[2px] bg-surface-muted"
+                    className="photo-guard relative overflow-hidden rounded-[2px] bg-surface-muted"
                   >
                     <img
                       src={getOptimizedImageUrl(photo.image_url, 900)}
@@ -416,7 +417,7 @@ export default function HeroCardFan({
                     />
 
                     {isPopped && (
-                      <span className="absolute right-2 bottom-2 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-medium text-canvas backdrop-blur-sm">
+                      <span className="pointer-events-none absolute right-2 bottom-2 z-20 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-medium text-canvas backdrop-blur-sm">
                         {isTouchDevice
                           ? '한 번 더 탭하여 감상 ↘'
                           : '갤러리에서 열기 ↘'}
@@ -476,6 +477,9 @@ export default function HeroCardFan({
           <ArrowDown className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      
     </section>
   );
+  
 }

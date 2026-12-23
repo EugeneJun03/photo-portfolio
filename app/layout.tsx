@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Cormorant_Garamond, Inter, Noto_Sans_KR } from 'next/font/google';
+import Footer from '@/components/layout/Footer';
+import PhotoProtection from '@/components/layout/PhotoProtection';
 import SmoothScroll from '@/components/layout/SmoothScroll';
 import ThemeProvider from '@/components/layout/ThemeProvider';
 import './globals.css';
@@ -51,7 +53,11 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-ink selection:text-canvas">
         <ThemeProvider>
-          <SmoothScroll>{children}</SmoothScroll>
+          <SmoothScroll>
+            <PhotoProtection />
+            {children}
+            <Footer />
+          </SmoothScroll>
         </ThemeProvider>
       </body>
     </html>
