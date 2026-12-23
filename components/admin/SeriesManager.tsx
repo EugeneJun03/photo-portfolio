@@ -1,19 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FolderPlus,
   Images,
   Layers,
   Loader2,
+  Move,
   Pencil,
+  Plus,
   RefreshCw,
+  RotateCcw,
+  Search,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,11 +29,16 @@ import { getOptimizedImageUrl } from '@/lib/cloudinary';
 import { supabase } from '@/lib/supabase';
 import type { Series, SeriesInsert } from '@/types/photo';
 
-interface SimplePhoto {
+interface SeriesPhoto {
   id: string;
   title: string | null;
   image_url: string;
+  width: number;
+  height: number;
   series_id: string | null;
+  sort_order: number | null;
+  taken_at: string | null;
+  created_at: string;
 }
 
 interface SeriesEditForm {
@@ -49,9 +62,44 @@ function cleanText(value: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function formatShortDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+/**
+ * 연작 상세 페이지(/series/[slug])의 DB 정렬 조건과 동일하게 맞춘 비교 함수
+ * (1순위: sort_order 오름차순 -> 2순위: taken_at 오름차순(null 마지막) -> 3순위: created_at 오름차순)
+ */
+function compareSeriesPhotos(a: SeriesPhoto, b: SeriesPhoto): number {
+  const orderA = a.sort_order ?? 0;
+  const orderB = b.sort_order ?? 0;
+  if (orderA !== orderB) return orderA - orderB;
+
+  if (a.taken_at && b.taken_at) {
+    const diff =
+      new Date(a.taken_at).getTime() - new Date(b.taken_at).getTime();
+    if (diff !== 0) return diff;
+  } else if (a.taken_at && !b.taken_at) {
+    return -1;
+  } else if (!a.taken_at && b.taken_at) {
+    return 1;
+  }
+
+  return (
+    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+}
+
 export default function SeriesManager() {
   const [seriesList, setSeriesList] = useState([] as Series[]);
-  const [photos, setPhotos] = useState([] as SimplePhoto[]);
+  const [photos, setPhotos] = useState([] as SeriesPhoto[]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState(null as string | null);
   const [statusMessage, setStatusMessage] = useState(null as string | null);
@@ -63,16 +111,29 @@ export default function SeriesManager() {
   const [newDescription, setNewDescription] = useState('');
   const [creating, setCreating] = useState(false);
 
-  // 순서 이동 및 삭제 상태
+  // 연작 자체 순서 이동 및 삭제 상태
   const [reordering, setReordering] = useState(false);
   const [deletingId, setDeletingId] = useState(null as string | null);
 
-  // 수정 모달 상태
+  // 연작 기본 정보 & 커버 수정 모달 상태
   const [editingSeries, setEditingSeries] = useState(null as Series | null);
   const [editForm, setEditForm] = useState(null as SeriesEditForm | null);
   const [showAllCoverPhotos, setShowAllCoverPhotos] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState(null as string | null);
+
+  // 연작 내 사진 순서 편집 모달 상태
+  const [orderingSeries, setOrderingSeries] = useState(null as Series | null);
+  const [sequencePhotos, setSequencePhotos] = useState([] as SeriesPhoto[]);
+  const [initialPhotoIds, setInitialPhotoIds] = useState([] as string[]);
+  const [sequenceCoverUrl, setSequenceCoverUrl] = useState('');
+  const [initialCoverUrl, setInitialCoverUrl] = useState('');
+  const [savingSequence, setSavingSequence] = useState(false);
+  const [sequenceError, setSequenceError] = useState(null as string | null);
+  const [showAddPhotosPanel, setShowAddPhotosPanel] = useState(false);
+  const [addPhotoSearch, setAddPhotoSearch] = useState('');
+  const [draggedIdx, setDraggedIdx] = useState(null as number | null);
+  const [dragOverIdx, setDragOverIdx] = useState(null as number | null);
 
   async function loadData() {
     setLoading(true);
@@ -86,7 +147,9 @@ export default function SeriesManager() {
         .order('created_at', { ascending: false }),
       supabase
         .from('photos')
-        .select('id, title, image_url, series_id')
+        .select(
+          'id, title, image_url, width, height, series_id, sort_order, taken_at, created_at'
+        )
         .order('sort_order', { ascending: true })
         .order('taken_at', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: true }),
@@ -101,7 +164,10 @@ export default function SeriesManager() {
     }
 
     if (!photosResult.error) {
-      setPhotos((photosResult.data ?? []) as SimplePhoto[]);
+      const loadedPhotos = ((photosResult.data ?? []) as SeriesPhoto[]).sort(
+        compareSeriesPhotos
+      );
+      setPhotos(loadedPhotos);
     }
 
     setLoading(false);
@@ -111,24 +177,8 @@ export default function SeriesManager() {
     void loadData();
   }, []);
 
-  // ESC 키로 수정 모달 닫기
-  useEffect(() => {
-    if (!editingSeries) return;
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !savingEdit) {
-        setEditingSeries(null);
-        setEditForm(null);
-        setEditError(null);
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingSeries, savingEdit]);
-
   const photosBySeries = useMemo(() => {
-    const map = new Map<string, SimplePhoto[]>();
+    const map = new Map<string, SeriesPhoto[]>();
     for (const photo of photos) {
       if (!photo.series_id) continue;
       const list = map.get(photo.series_id) ?? [];
@@ -137,6 +187,78 @@ export default function SeriesManager() {
     }
     return map;
   }, [photos]);
+
+  const seriesTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of seriesList) {
+      map.set(s.id, s.title);
+    }
+    return map;
+  }, [seriesList]);
+
+  const hasSequenceChanges = useMemo(() => {
+    if (!orderingSeries) return false;
+    if (sequenceCoverUrl !== initialCoverUrl) return true;
+    if (sequencePhotos.length !== initialPhotoIds.length) return true;
+    return sequencePhotos.some((p, idx) => p.id !== initialPhotoIds[idx]);
+  }, [
+    orderingSeries,
+    sequencePhotos,
+    initialPhotoIds,
+    sequenceCoverUrl,
+    initialCoverUrl,
+  ]);
+
+  const availablePhotosToAdd = useMemo(() => {
+    if (!orderingSeries) return [] as SeriesPhoto[];
+    const inSequence = new Set(sequencePhotos.map((p) => p.id));
+    const q = addPhotoSearch.trim().toLowerCase();
+
+    return photos.filter((p) => {
+      if (inSequence.has(p.id)) return false;
+      if (!q) return true;
+      return (p.title ?? '').toLowerCase().includes(q);
+    });
+  }, [orderingSeries, photos, sequencePhotos, addPhotoSearch]);
+
+  const closeSequenceModal = useCallback(() => {
+    if (savingSequence) return;
+    if (
+      hasSequenceChanges &&
+      !window.confirm(
+        '저장하지 않은 사진 순서 변경 사항이 있습니다. 저장하지 않고 닫을까요?'
+      )
+    ) {
+      return;
+    }
+    setOrderingSeries(null);
+    setSequencePhotos([]);
+    setInitialPhotoIds([]);
+    setSequenceError(null);
+    setShowAddPhotosPanel(false);
+    setAddPhotoSearch('');
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+  }, [savingSequence, hasSequenceChanges]);
+
+  // ESC 키로 열려 있는 모달 닫기
+  useEffect(() => {
+    if (!editingSeries && !orderingSeries) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      if (editingSeries && !savingEdit) {
+        setEditingSeries(null);
+        setEditForm(null);
+        setEditError(null);
+      } else if (orderingSeries) {
+        closeSequenceModal();
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingSeries, savingEdit, orderingSeries, closeSequenceModal]);
 
   async function handleCreateSeries(e: React.FormEvent) {
     e.preventDefault();
@@ -192,13 +314,9 @@ export default function SeriesManager() {
     setStatusMessage(`"${created.title}" 연작이 생성되었습니다.`);
   }
 
-  async function handleMoveOrder(index: number, direction: -1 | 1) {
+  async function handleMoveSeriesOrder(index: number, direction: -1 | 1) {
     const targetIdx = index + direction;
-    if (
-      reordering ||
-      targetIdx < 0 ||
-      targetIdx >= seriesList.length
-    ) {
+    if (reordering || targetIdx < 0 || targetIdx >= seriesList.length) {
       return;
     }
 
@@ -277,7 +395,7 @@ export default function SeriesManager() {
     const parsedOrder = Number(editForm.sort_order.trim());
     const safeOrder = Number.isFinite(parsedOrder)
       ? Math.round(parsedOrder)
-      : editingSeries.sort_order ?? 0;
+      : (editingSeries.sort_order ?? 0);
 
     const payload = {
       title,
@@ -327,7 +445,6 @@ export default function SeriesManager() {
     setErrorMessage(null);
     setStatusMessage(null);
 
-    // 소속 사진들의 series_id 연결을 먼저 해제해 사진 유실 및 외래키 오류 방지
     if (belongingCount > 0) {
       const { error: unlinkError } = await supabase
         .from('photos')
@@ -356,10 +473,198 @@ export default function SeriesManager() {
     }
 
     setPhotos((prev) =>
-      prev.map((p) => (p.series_id === series.id ? { ...p, series_id: null } : p))
+      prev.map((p) =>
+        p.series_id === series.id ? { ...p, series_id: null } : p
+      )
     );
     setSeriesList((prev) => prev.filter((item) => item.id !== series.id));
     setStatusMessage(`"${series.title}" 연작이 삭제되었습니다.`);
+  }
+
+  // --- 연작 내 사진 순서 편집 모달 관련 함수 ---
+  function openSequenceModal(series: Series) {
+    const belonging = [...(photosBySeries.get(series.id) ?? [])].sort(
+      compareSeriesPhotos
+    );
+    const cover = series.cover_image_url ?? '';
+
+    setOrderingSeries(series);
+    setSequencePhotos(belonging);
+    setInitialPhotoIds(belonging.map((p) => p.id));
+    setSequenceCoverUrl(cover);
+    setInitialCoverUrl(cover);
+    setSequenceError(null);
+    setShowAddPhotosPanel(belonging.length === 0);
+    setAddPhotoSearch('');
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+    setStatusMessage(null);
+  }
+
+  function movePhotoToIndex(fromIdx: number, toIdx: number) {
+    setSequencePhotos((prev) => {
+      if (
+        fromIdx < 0 ||
+        fromIdx >= prev.length ||
+        toIdx < 0 ||
+        toIdx >= prev.length ||
+        fromIdx === toIdx
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }
+
+  function handleSortSequenceByDate(direction: 'asc' | 'desc') {
+    setSequencePhotos((prev) => {
+      const sorted = [...prev].sort((a, b) => {
+        const timeA = a.taken_at
+          ? new Date(a.taken_at).getTime()
+          : new Date(a.created_at).getTime();
+        const timeB = b.taken_at
+          ? new Date(b.taken_at).getTime()
+          : new Date(b.created_at).getTime();
+        return direction === 'asc' ? timeA - timeB : timeB - timeA;
+      });
+      return sorted;
+    });
+  }
+
+  function handleResetSequence() {
+    if (!orderingSeries) return;
+    const belonging = [...(photosBySeries.get(orderingSeries.id) ?? [])].sort(
+      compareSeriesPhotos
+    );
+    setSequencePhotos(belonging);
+    setSequenceCoverUrl(initialCoverUrl);
+  }
+
+  function handleAddPhotoToSequence(photo: SeriesPhoto) {
+    setSequencePhotos((prev) => {
+      if (prev.some((p) => p.id === photo.id)) return prev;
+      return [...prev, photo];
+    });
+  }
+
+  function handleRemovePhotoFromSequence(photo: SeriesPhoto) {
+    setSequencePhotos((prev) => prev.filter((p) => p.id !== photo.id));
+    if (sequenceCoverUrl === photo.image_url) {
+      setSequenceCoverUrl('');
+    }
+  }
+
+  async function handleSaveSequence() {
+    if (!orderingSeries) return;
+
+    setSavingSequence(true);
+    setSequenceError(null);
+
+    const currentIdSet = new Set(sequencePhotos.map((p) => p.id));
+    const removedIds = initialPhotoIds.filter((id) => !currentIdSet.has(id));
+
+    // 1) 현재 연작에 포함된 사진들에 1, 2, 3... 순서와 series_id 부여
+    const updatePromises = sequencePhotos.map((photo, idx) =>
+      supabase
+        .from('photos')
+        .update({
+          series_id: orderingSeries.id,
+          sort_order: idx + 1,
+        })
+        .eq('id', photo.id)
+    );
+
+    // 2) 연작에서 제외한 사진들은 series_id 해제
+    const unlinkPromises = removedIds.map((id) =>
+      supabase
+        .from('photos')
+        .update({
+          series_id: null,
+          sort_order: 0,
+        })
+        .eq('id', id)
+    );
+
+    const photoResults = await Promise.all([
+      ...updatePromises,
+      ...unlinkPromises,
+    ]);
+    const failedPhoto = photoResults.find((r) => r.error);
+
+    if (failedPhoto?.error) {
+      setSavingSequence(false);
+      setSequenceError(
+        `사진 순서 저장 중 오류가 발생했습니다: ${failedPhoto.error.message}`
+      );
+      return;
+    }
+
+    // 3) 대표 커버 지정 상태가 바뀌었다면 series 테이블에도 반영
+    const nextCover = cleanText(sequenceCoverUrl);
+    if (sequenceCoverUrl !== initialCoverUrl) {
+      const { error: coverError } = await supabase
+        .from('series')
+        .update({ cover_image_url: nextCover })
+        .eq('id', orderingSeries.id);
+
+      if (coverError) {
+        setSavingSequence(false);
+        setSequenceError(
+          `사진 순서는 저장되었으나 대표 커버 업데이트에 실패했습니다: ${coverError.message}`
+        );
+        return;
+      }
+
+      setSeriesList((prev) =>
+        prev.map((s) =>
+          s.id === orderingSeries.id ? { ...s, cover_image_url: nextCover } : s
+        )
+      );
+    }
+
+    // 4) 로컬 상태 즉시 동기화
+    const orderMap = new Map<string, number>();
+    sequencePhotos.forEach((p, idx) => {
+      orderMap.set(p.id, idx + 1);
+    });
+    const removedSet = new Set(removedIds);
+
+    setPhotos((prev) => {
+      const updated = prev.map((p) => {
+        if (orderMap.has(p.id)) {
+          return {
+            ...p,
+            series_id: orderingSeries.id,
+            sort_order: orderMap.get(p.id) ?? 1,
+          };
+        }
+        if (removedSet.has(p.id)) {
+          return {
+            ...p,
+            series_id: null,
+            sort_order: 0,
+          };
+        }
+        return p;
+      });
+      return updated.sort(compareSeriesPhotos);
+    });
+
+    const savedTitle = orderingSeries.title;
+    const savedCount = sequencePhotos.length;
+
+    setSavingSequence(false);
+    setOrderingSeries(null);
+    setSequencePhotos([]);
+    setInitialPhotoIds([]);
+    setShowAddPhotosPanel(false);
+    setAddPhotoSearch('');
+    setStatusMessage(
+      `"${savedTitle}" 연작의 사진 순서(${savedCount}장)가 저장되어 사이트에 반영되었습니다.`
+    );
   }
 
   const inputClass =
@@ -375,7 +680,7 @@ export default function SeriesManager() {
   }
 
   const editingSeriesPhotos = editingSeries
-    ? photosBySeries.get(editingSeries.id) ?? []
+    ? (photosBySeries.get(editingSeries.id) ?? [])
     : [];
   const candidateCoverPhotos = showAllCoverPhotos
     ? photos
@@ -392,7 +697,7 @@ export default function SeriesManager() {
               연작(Series) 관리 · 총 {seriesList.length}개
             </h2>
             <p className="mt-0.5 text-xs text-neutral-400">
-              연작 제목, URL 슬러그, 소개글, 대표 커버 사진 및 노출 순서를 편집합니다.
+              연작별 사진 전시 순서, 대표 커버, 제목·소개글 및 연작 노출 순서를 관리합니다.
             </p>
           </div>
 
@@ -533,17 +838,19 @@ export default function SeriesManager() {
                       #{String(index + 1).padStart(2, '0')}
                     </span>
                     <span className="rounded-full bg-neutral-950/85 px-2.5 py-1 text-[10px] text-neutral-300 backdrop-blur-sm">
-                      {series.cover_image_url ? '지정 커버' : '자동 커버 (첫 사진)'}
+                      {series.cover_image_url
+                        ? '지정 커버'
+                        : '자동 커버 (01번 사진)'}
                     </span>
                   </div>
 
-                  {/* 노출 순서 위·아래 이동 */}
+                  {/* 연작 목록 노출 순서 위·아래 이동 */}
                   <div className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-neutral-950/85 p-1 backdrop-blur-sm">
                     <button
                       type="button"
                       disabled={index === 0 || reordering}
-                      onClick={() => void handleMoveOrder(index, -1)}
-                      title="순서 위로"
+                      onClick={() => void handleMoveSeriesOrder(index, -1)}
+                      title="연작 순서 위로"
                       className="rounded-full p-1 text-neutral-300 transition hover:bg-neutral-800 hover:text-white disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
@@ -551,8 +858,8 @@ export default function SeriesManager() {
                     <button
                       type="button"
                       disabled={index === seriesList.length - 1 || reordering}
-                      onClick={() => void handleMoveOrder(index, 1)}
-                      title="순서 아래로"
+                      onClick={() => void handleMoveSeriesOrder(index, 1)}
+                      title="연작 순서 아래로"
                       className="rounded-full p-1 text-neutral-300 transition hover:bg-neutral-800 hover:text-white disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
@@ -560,50 +867,99 @@ export default function SeriesManager() {
                   </div>
                 </div>
 
-                {/* 하단 텍스트 정보 및 액션 */}
+                {/* 하단 텍스트 정보, 현재 시퀀스 미니 스트립 & 액션 */}
                 <div className="flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
-                  <div className="space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-base font-semibold text-white">
-                        {series.title}
-                      </h3>
-                      <span className="shrink-0 rounded-full border border-neutral-800 bg-neutral-950 px-2.5 py-0.5 font-mono text-[11px] text-neutral-300">
-                        {belongingPhotos.length}장
-                      </span>
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-base font-semibold text-white">
+                          {series.title}
+                        </h3>
+                        <span className="shrink-0 rounded-full border border-neutral-800 bg-neutral-950 px-2.5 py-0.5 font-mono text-[11px] text-neutral-300">
+                          {belongingPhotos.length}장
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 font-mono text-xs text-neutral-500">
+                        <span>/series/{series.slug}</span>
+                        <Link
+                          href={`/series/${series.slug}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-0.5 text-neutral-400 transition hover:text-white"
+                        >
+                          열기
+                          <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+
+                      {series.description ? (
+                        <p className="line-clamp-2 pt-0.5 text-xs leading-relaxed text-neutral-400">
+                          {series.description}
+                        </p>
+                      ) : (
+                        <p className="pt-0.5 text-xs text-neutral-600">
+                          등록된 소개글이 없습니다.
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2 font-mono text-xs text-neutral-500">
-                      <span>/series/{series.slug}</span>
-                      <Link
-                        href={`/series/${series.slug}`}
-                        target="_blank"
-                        className="inline-flex items-center gap-0.5 text-neutral-400 transition hover:text-white"
+                    {/* 현재 사진 순서 미리보기 스트립 (클릭 시 순서 편집 모달 열기) */}
+                    {belongingPhotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openSequenceModal(series)}
+                        title="클릭하여 사진 순서 편집"
+                        className="group flex w-full items-center gap-1.5 rounded-xl border border-neutral-800/90 bg-neutral-950/70 p-2 text-left transition hover:border-neutral-600"
                       >
-                        열기
-                        <ArrowUpRight className="h-3 w-3" />
-                      </Link>
-                    </div>
-
-                    {series.description ? (
-                      <p className="line-clamp-2 pt-1 text-xs leading-relaxed text-neutral-400">
-                        {series.description}
-                      </p>
-                    ) : (
-                      <p className="pt-1 text-xs text-neutral-600">
-                        등록된 소개글이 없습니다.
-                      </p>
+                        <div className="flex flex-1 items-center gap-1.5 overflow-hidden">
+                          {belongingPhotos.slice(0, 6).map((photo, pIdx) => (
+                            <div
+                              key={photo.id}
+                              className="relative h-10 w-10 shrink-0 overflow-hidden rounded border border-neutral-800 bg-neutral-900"
+                            >
+                              <img
+                                src={getOptimizedImageUrl(photo.image_url, 160)}
+                                alt={photo.title ?? `#${pIdx + 1}`}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                              <span className="absolute bottom-0 left-0 bg-black/75 px-1 font-mono text-[9px] text-neutral-200">
+                                {String(pIdx + 1).padStart(2, '0')}
+                              </span>
+                            </div>
+                          ))}
+                          {belongingPhotos.length > 6 && (
+                            <span className="pl-1 font-mono text-[11px] text-neutral-400">
+                              +{belongingPhotos.length - 6}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 pr-1 text-[11px] text-neutral-400 transition group-hover:text-white">
+                          순서 변경 →
+                        </span>
+                      </button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 border-t border-neutral-800/80 pt-3">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800/80 pt-3">
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => openSequenceModal(series)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200 disabled:opacity-50"
+                    >
+                      <Move className="h-3.5 w-3.5" />
+                      사진 순서 편집
+                    </button>
+
                     <button
                       type="button"
                       disabled={isDeleting}
                       onClick={() => openEditModal(series)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-200 transition hover:bg-neutral-800 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-200 transition hover:bg-neutral-800 disabled:opacity-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      수정 · 커버 지정
+                      정보 · 커버
                     </button>
 
                     <button
@@ -627,7 +983,414 @@ export default function SeriesManager() {
         </div>
       )}
 
-      {/* 연작 수정 & 대표 커버 선택 모달 */}
+      {/* 1) 연작 내 사진 순서 & 구성 편집 모달 */}
+      {orderingSeries && (
+        <div
+          data-lenis-prevent
+          onClick={closeSequenceModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900 shadow-2xl"
+          >
+            {/* 모달 헤더 */}
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-5 py-4 sm:px-6">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-white">
+                    {orderingSeries.title} — 사진 순서 편집
+                  </h2>
+                  <span className="rounded-full border border-neutral-700 bg-neutral-950 px-2.5 py-0.5 font-mono text-[11px] text-neutral-300">
+                    {sequencePhotos.length}장
+                  </span>
+                  {hasSequenceChanges && (
+                    <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                      변경됨 · 저장 필요
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-neutral-400">
+                  카드를 마우스로 드래그하거나 하단 화살표로 순서를 배치하세요. 별(★) 아이콘을 누르면 대표 커버도 바로 지정할 수 있습니다.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeSequenceModal}
+                disabled={savingSequence}
+                className="rounded-lg p-1.5 text-neutral-400 transition hover:bg-neutral-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 모달 툴바 (촬영일 정렬 / 초기화 / 사진 추가 패널 토글) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800/80 bg-neutral-950/50 px-5 py-3 sm:px-6">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={sequencePhotos.length < 2 || savingSequence}
+                  onClick={() => handleSortSequenceByDate('asc')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-300 transition hover:border-neutral-600 hover:text-white disabled:opacity-40"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-neutral-400" />
+                  촬영일 오래된 순
+                </button>
+                <button
+                  type="button"
+                  disabled={sequencePhotos.length < 2 || savingSequence}
+                  onClick={() => handleSortSequenceByDate('desc')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-300 transition hover:border-neutral-600 hover:text-white disabled:opacity-40"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-neutral-400" />
+                  촬영일 최신순
+                </button>
+
+                {hasSequenceChanges && (
+                  <button
+                    type="button"
+                    disabled={savingSequence}
+                    onClick={handleResetSequence}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-700 px-2.5 py-1.5 text-xs text-neutral-300 transition hover:bg-neutral-800"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    원래대로
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAddPhotosPanel((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  showAddPhotosPanel
+                    ? 'border-white bg-white text-neutral-950'
+                    : 'border-neutral-700 bg-neutral-900 text-neutral-200 hover:bg-neutral-800'
+                }`}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                보관함에서 사진 추가 ({availablePhotosToAdd.length})
+              </button>
+            </div>
+
+            {/* 스크롤 본문 영역 */}
+            <div
+              data-lenis-prevent
+              className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6"
+            >
+              {/* 보관함에서 이 연작으로 사진 추가하는 접이식 패널 */}
+              {showAddPhotosPanel && (
+                <section className="space-y-3 rounded-xl border border-neutral-800 bg-neutral-950/80 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-neutral-200">
+                        이 연작에 사진 추가하기
+                      </h3>
+                      <p className="text-[11px] text-neutral-500">
+                        클릭하면 현재 연작의 맨 마지막 순서로 추가됩니다.
+                      </p>
+                    </div>
+
+                    <div className="relative w-full sm:w-56">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" />
+                      <input
+                        type="text"
+                        value={addPhotoSearch}
+                        onChange={(e) => setAddPhotoSearch(e.target.value)}
+                        placeholder="사진 제목 검색..."
+                        className="w-full rounded-lg border border-neutral-800 bg-neutral-900 py-1.5 pr-2.5 pl-8 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {availablePhotosToAdd.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-neutral-500">
+                      추가할 수 있는 사진이 없습니다.
+                    </p>
+                  ) : (
+                    <div className="grid max-h-48 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-5 md:grid-cols-6">
+                      {availablePhotosToAdd.map((photo) => {
+                        const otherSeriesName =
+                          photo.series_id &&
+                          photo.series_id !== orderingSeries.id
+                            ? seriesTitleMap.get(photo.series_id)
+                            : null;
+
+                        return (
+                          <button
+                            key={photo.id}
+                            type="button"
+                            onClick={() => handleAddPhotoToSequence(photo)}
+                            className="group flex flex-col overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 text-left transition hover:border-white"
+                          >
+                            <div className="relative aspect-[4/3] w-full bg-neutral-950 p-1">
+                              <img
+                                src={getOptimizedImageUrl(photo.image_url, 300)}
+                                alt={photo.title ?? '보관함 사진'}
+                                loading="lazy"
+                                className="h-full w-full object-contain"
+                              />
+                              <span className="absolute right-1 bottom-1 rounded bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-950 opacity-0 transition group-hover:opacity-100">
+                                + 추가
+                              </span>
+                            </div>
+                            <div className="w-full px-2 py-1.5">
+                              <p className="truncate text-[11px] text-neutral-200">
+                                {photo.title || '(제목 없음)'}
+                              </p>
+                              <p className="truncate text-[10px] text-neutral-500">
+                                {otherSeriesName
+                                  ? `현재: ${otherSeriesName}`
+                                  : '미분류'}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* 현재 연작 사진 시퀀스 그리드 */}
+              {sequencePhotos.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-neutral-800 py-16 text-center">
+                  <p className="text-sm text-neutral-400">
+                    이 연작에 포함된 사진이 없습니다.
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    위의 <strong>보관함에서 사진 추가</strong> 패널에서 사진을 골라 담아보세요.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {sequencePhotos.map((photo, idx) => {
+                    const isExplicitCover =
+                      sequenceCoverUrl === photo.image_url;
+                    const isAutoCover = !sequenceCoverUrl && idx === 0;
+                    const isDragging = draggedIdx === idx;
+                    const isDragTarget =
+                      dragOverIdx === idx &&
+                      draggedIdx !== null &&
+                      draggedIdx !== idx;
+
+                    const orientationLabel =
+                      photo.height > photo.width
+                        ? '세로'
+                        : photo.width > photo.height
+                        ? '가로'
+                        : '1:1';
+                    const dateStr = formatShortDate(photo.taken_at);
+
+                    return (
+                      <div
+                        key={photo.id}
+                        draggable={!savingSequence}
+                        onDragStart={(e) => {
+                          setDraggedIdx(idx);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverIdx !== idx) {
+                            setDragOverIdx(idx);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggedIdx !== null && draggedIdx !== idx) {
+                            movePhotoToIndex(draggedIdx, idx);
+                          }
+                          setDraggedIdx(null);
+                          setDragOverIdx(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedIdx(null);
+                          setDragOverIdx(null);
+                        }}
+                        className={`flex cursor-grab flex-col overflow-hidden rounded-xl border bg-neutral-950 transition active:cursor-grabbing ${
+                          isDragTarget
+                            ? 'scale-[1.02] border-white ring-2 ring-white/60'
+                            : isDragging
+                            ? 'border-neutral-700 opacity-45'
+                            : 'border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {/* 썸네일 영역 (원본 비율 확인용 object-contain) */}
+                        <div className="relative flex aspect-[4/3] items-center justify-center bg-neutral-900/90 p-2">
+                          <img
+                            src={getOptimizedImageUrl(photo.image_url, 500)}
+                            alt={photo.title ?? `순서 ${idx + 1}`}
+                            draggable={false}
+                            loading="lazy"
+                            className="max-h-full w-auto max-w-full rounded-[2px] object-contain"
+                          />
+
+                          {/* 좌측 상단 순서 번호 배지 */}
+                          <span
+                            className={`absolute top-2 left-2 rounded-md px-2 py-0.5 font-mono text-xs font-bold shadow ${
+                              idx === 0
+                                ? 'bg-white text-neutral-950'
+                                : 'bg-neutral-950/85 text-neutral-100 backdrop-blur-sm'
+                            }`}
+                          >
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+
+                          {/* 우측 상단 비율 배지 & 대표 커버 지정 버튼 */}
+                          <div className="absolute top-2 right-2 flex items-center gap-1">
+                            <span className="rounded bg-neutral-950/80 px-1.5 py-0.5 font-mono text-[10px] text-neutral-300 backdrop-blur-sm">
+                              {orientationLabel}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSequenceCoverUrl(
+                                  isExplicitCover ? '' : photo.image_url
+                                )
+                              }
+                              title={
+                                isExplicitCover
+                                  ? '지정 커버 해제 (01번 자동 커버로 전환)'
+                                  : '이 사진을 연작 대표 커버로 지정'
+                              }
+                              className={`rounded p-1 transition ${
+                                isExplicitCover
+                                  ? 'bg-amber-400 text-neutral-950'
+                                  : 'bg-neutral-950/80 text-neutral-400 hover:text-white'
+                              }`}
+                            >
+                              <Star
+                                className={`h-3 w-3 ${
+                                  isExplicitCover ? 'fill-current' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {/* 하단 커버 상태 표시 */}
+                          {(isExplicitCover || isAutoCover) && (
+                            <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/80 px-2 py-0.5 text-[10px] font-medium text-amber-300 backdrop-blur-sm">
+                              {isExplicitCover ? '★ 지정 커버' : '자동 커버 (첫 장면)'}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 사진 제목 & 촬영일 */}
+                        <div className="px-3 pt-2.5 pb-2">
+                          <p className="truncate text-xs font-medium text-neutral-100">
+                            {photo.title || '(제목 없음)'}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[10px] text-neutral-500">
+                            {dateStr ?? '촬영일 정보 없음'}
+                          </p>
+                        </div>
+
+                        {/* 하단 순서 이동 컨트롤 바 */}
+                        <div className="mt-auto flex items-center justify-between border-t border-neutral-800/80 bg-neutral-900/50 px-2 py-1.5">
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || savingSequence}
+                              onClick={() => movePhotoToIndex(idx, 0)}
+                              title="맨 앞으로 보내기"
+                              className="rounded px-1.5 py-1 font-mono text-[10px] text-neutral-400 transition hover:bg-neutral-800 hover:text-white disabled:opacity-25"
+                            >
+                              01로
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === 0 || savingSequence}
+                              onClick={() => movePhotoToIndex(idx, idx - 1)}
+                              title="앞으로 한 칸"
+                              className="rounded p-1 text-neutral-300 transition hover:bg-neutral-800 hover:text-white disabled:opacity-25"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                idx === sequencePhotos.length - 1 ||
+                                savingSequence
+                              }
+                              onClick={() => movePhotoToIndex(idx, idx + 1)}
+                              title="뒤로 한 칸"
+                              className="rounded p-1 text-neutral-300 transition hover:bg-neutral-800 hover:text-white disabled:opacity-25"
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                idx === sequencePhotos.length - 1 ||
+                                savingSequence
+                              }
+                              onClick={() =>
+                                movePhotoToIndex(idx, sequencePhotos.length - 1)
+                              }
+                              title="맨 뒤로 보내기"
+                              className="rounded px-1.5 py-1 font-mono text-[10px] text-neutral-400 transition hover:bg-neutral-800 hover:text-white disabled:opacity-25"
+                            >
+                              끝으로
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={savingSequence}
+                            onClick={() => handleRemovePhotoFromSequence(photo)}
+                            title="이 연작에서 제외 (사진 원본은 갤러리에 유지됨)"
+                            className="rounded p-1 text-neutral-500 transition hover:bg-red-950/60 hover:text-red-300"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {sequenceError && (
+                <p className="text-xs text-red-400">{sequenceError}</p>
+              )}
+            </div>
+
+            {/* 모달 하단 저장 바 */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5 sm:px-6">
+              <p className="text-xs text-neutral-400">
+                연작에서 제외한 사진은 삭제되지 않고 메인 갤러리에 그대로 남습니다.
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closeSequenceModal}
+                  disabled={savingSequence}
+                  className="rounded-lg border border-neutral-700 px-4 py-2 text-xs text-neutral-300 transition hover:bg-neutral-800"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveSequence()}
+                  disabled={savingSequence}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200 disabled:opacity-50"
+                >
+                  {savingSequence && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  순서 저장하기
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2) 연작 기본 정보 & 대표 커버 수정 모달 */}
       {editingSeries && editForm && (
         <div
           data-lenis-prevent
@@ -721,7 +1484,7 @@ export default function SeriesManager() {
                       대표 커버 사진 선택
                     </p>
                     <p className="text-[11px] text-neutral-500">
-                      선택하지 않으면 이 연작의 첫 번째 사진이 자동으로 커버가 됩니다.
+                      선택하지 않으면 이 연작의 01번 사진이 자동으로 커버가 됩니다.
                     </p>
                   </div>
 
@@ -737,7 +1500,7 @@ export default function SeriesManager() {
                           : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'
                       }`}
                     >
-                      자동 (첫 사진)
+                      자동 (01번 사진)
                     </button>
 
                     {photos.length > editingSeriesPhotos.length && (
@@ -756,7 +1519,7 @@ export default function SeriesManager() {
 
                 {candidateCoverPhotos.length === 0 ? (
                   <p className="py-6 text-center text-xs text-neutral-500">
-                    이 연작에 등록된 사진이 없습니다. 사진 관리 탭에서 사진을 이 연작으로 지정하거나 우측의 &lsquo;전체 사진에서 고르기&rsquo;를 눌러보세요.
+                    이 연작에 등록된 사진이 없습니다.
                   </p>
                 ) : (
                   <div className="grid max-h-56 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-4">
