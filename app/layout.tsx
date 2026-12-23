@@ -4,7 +4,7 @@ import Footer from '@/components/layout/Footer';
 import PhotoProtection from '@/components/layout/PhotoProtection';
 import SmoothScroll from '@/components/layout/SmoothScroll';
 import ThemeProvider from '@/components/layout/ThemeProvider';
-import { supabase } from '@/lib/supabase';
+import { buildPortfolioMetadata } from '@/lib/seo';
 import './globals.css';
 
 const inter = Inter({
@@ -26,41 +26,7 @@ const cormorant = Cormorant_Garamond({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  try {
-    const { data } = await supabase
-      .from('site_profile')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle();
-
-    if (data) {
-      const mainTitle =
-        String(data.brand_title ?? data.name ?? 'EUGENE').trim() || 'EUGENE';
-      const hasSubtitle = Object.prototype.hasOwnProperty.call(
-        data,
-        'brand_subtitle'
-      );
-      const subTitle = hasSubtitle
-        ? String(data.brand_subtitle ?? '').trim()
-        : 'ARCHIVE';
-      const fullBrand = subTitle ? `${mainTitle} / ${subTitle}` : mainTitle;
-      const description =
-        String(data.headline ?? '').trim() ||
-        '원본 비율과 빛을 그대로 기록하는 사진 아카이브';
-
-      return {
-        title: `${fullBrand} — Photography Portfolio`,
-        description,
-      };
-    }
-  } catch {
-    // 네트워크 미연결 또는 초기 빌드 시 기본 메타데이터 사용
-  }
-
-  return {
-    title: 'EUGENE / ARCHIVE — Photography Portfolio',
-    description: '원본 비율과 빛을 그대로 기록하는 사진 아카이브',
-  };
+  return buildPortfolioMetadata();
 }
 
 const themeInitScript = `

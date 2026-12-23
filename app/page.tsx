@@ -1,10 +1,16 @@
+import type { Metadata } from 'next';
 import Header from '@/components/layout/Header';
 import PhotoGallery from '@/components/gallery/PhotoGallery';
 import { normalizeHeroRatio } from '@/lib/heroCrop';
+import { buildPortfolioMetadata } from '@/lib/seo';
 import { supabase } from '@/lib/supabase';
 import type { PhotoWithSeries, Series } from '@/types/photo';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPortfolioMetadata({ path: '/' });
+}
 
 export default async function HomePage() {
   const [photosResult, seriesResult, profileResult] = await Promise.all([
