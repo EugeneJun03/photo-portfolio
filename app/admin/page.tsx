@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import {
   ArrowLeft,
   Images,
+  Layers,
   Loader2,
   Lock,
   LogOut,
@@ -17,9 +18,10 @@ import HeroDeckManager from '@/components/admin/HeroDeckManager';
 import PhotoManager from '@/components/admin/PhotoManager';
 import PhotoUploader from '@/components/admin/PhotoUploader';
 import ProfileEditor from '@/components/admin/ProfileEditor';
+import SeriesManager from '@/components/admin/SeriesManager';
 import { supabase } from '@/lib/supabase';
 
-type AdminTab = 'upload' | 'manage' | 'hero' | 'profile';
+type AdminTab = 'upload' | 'manage' | 'series' | 'hero' | 'profile';
 
 export default function AdminPage() {
   const [session, setSession] = useState(null as Session | null);
@@ -195,6 +197,18 @@ export default function AdminPage() {
               </button>
               <button
                 type="button"
+                onClick={() => setActiveTab('series')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'series'
+                    ? 'bg-white text-neutral-950'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                연작 관리
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveTab('hero')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   activeTab === 'hero'
@@ -232,6 +246,7 @@ export default function AdminPage() {
 
         {activeTab === 'upload' && <PhotoUploader />}
         {activeTab === 'manage' && <PhotoManager />}
+        {activeTab === 'series' && <SeriesManager />}
         {activeTab === 'hero' && <HeroDeckManager />}
         {activeTab === 'profile' && <ProfileEditor />}
       </div>

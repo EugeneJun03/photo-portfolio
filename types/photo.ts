@@ -114,5 +114,8 @@ export interface SiteProfile {
   instagram_url: string;
   email: string;
   hero_card_ratio: HeroCardRatio;
+  brand_title?: string;
+  brand_subtitle?: string;
+  avatar_url?: string | null;
   updated_at?: string;
 }

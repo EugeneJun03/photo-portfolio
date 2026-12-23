@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, Camera, Globe, Mail, MapPin } from 'lucide-react';
 import Header from '@/components/layout/Header';
+import { getOptimizedImageUrl } from '@/lib/cloudinary';
 import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,7 @@ const FALLBACK_PROFILE = {
   instagram_handle: '@your_instagram_id',
   instagram_url: 'https://instagram.com/your_instagram_id',
   email: 'hello@example.com',
+  avatar_url: '',
 };
 
 export default async function AboutPage() {
@@ -41,13 +43,19 @@ export default async function AboutPage() {
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const instaHandle = String(profile.instagram_handle ?? '').trim();
+  const rawHandle = String(profile.instagram_handle ?? '').trim();
+  const instaHandle = rawHandle
+    ? rawHandle.startsWith('@')
+      ? rawHandle
+      : `@${rawHandle}`
+    : '';
   const instaUrl =
     String(profile.instagram_url ?? '').trim() ||
     (instaHandle
       ? `https://instagram.com/${instaHandle.replace(/^@/, '')}`
       : '');
   const emailAddr = String(profile.email ?? '').trim();
+  const avatarUrl = String(profile.avatar_url ?? '').trim();
 
   const photoRows = photosResult.data ?? [];
   const totalPhotos = photoRows.length;
@@ -83,29 +91,71 @@ export default async function AboutPage() {
       <Header />
 
       <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-20 lg:px-8">
-        <section className="space-y-6 border-b border-line pb-12">
+        <section className="space-y-7 border-b border-line pb-12">
           <p className="font-mono text-[11px] tracking-[0.24em] text-ink-subtle uppercase">
             About the Photographer
           </p>
 
-          <div className="space-y-2.5">
-            <h1 className="font-serif text-4xl font-medium tracking-tight text-ink italic sm:text-5xl">
-              {profile.name}
-            </h1>
-            {(profile.role || profile.location) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-                {profile.role && <span>{profile.role}</span>}
-                {profile.role && profile.location && (
-                  <span className="text-line-strong">·</span>
+          {/* 원형 인스타 프로필 아바타 + 작가 식별 헤더 */}
+          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
+            <div className="relative h-24 w-24 shrink-0 rounded-full border border-line-strong bg-card-mat p-1.5 shadow-sm sm:h-28 sm:w-28">
+              <div
+                data-photo-guard
+                className="photo-guard relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-surface-muted"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={getOptimizedImageUrl(avatarUrl, 400)}
+                    alt={`${profile.name} 인스타그램 프로필`}
+                    draggable={false}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                    className="h-7 w-7 text-ink-subtle"
+                  >
+                    <path
+                      d="M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="square"
+                    />
+                    <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                  </svg>
                 )}
-                {profile.location && (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-ink-subtle" />
-                    {profile.location}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+                <h1 className="font-serif text-4xl font-medium tracking-tight text-ink italic sm:text-5xl">
+                  {profile.name}
+                </h1>
+                {instaHandle && (
+                  <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-xs text-ink-muted">
+                    {instaHandle}
                   </span>
                 )}
               </div>
-            )}
+
+              {(profile.role || profile.location) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                  {profile.role && <span>{profile.role}</span>}
+                  {profile.role && profile.location && (
+                    <span className="text-line-strong">·</span>
+                  )}
+                  {profile.location && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-ink-subtle" />
+                      {profile.location}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {profile.headline && (
@@ -132,9 +182,7 @@ export default async function AboutPage() {
                   className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-canvas transition hover:opacity-85"
                 >
                   <Globe className="h-3.5 w-3.5" />
-                  <span>
-                    Instagram {instaHandle || ''}
-                  </span>
+                  <span>Instagram {instaHandle}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
               )}
