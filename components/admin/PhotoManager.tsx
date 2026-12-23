@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   Loader2,
   Pencil,
   RefreshCw,
@@ -91,10 +92,11 @@ function photoToForm(photo: Photo): EditFormState {
 }
 
 export default function PhotoManager() {
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [seriesList, setSeriesList] = useState<Series[]>([]);
+  const [photos, setPhotos] = useState([] as Photo[]);
+  const [seriesList, setSeriesList] = useState([] as Series[]);
   const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState(null as string | null);
+  const [statusMessage, setStatusMessage] = useState(null as string | null);
 
   // 검색 및 필터
   const [searchQuery, setSearchQuery] = useState('');
@@ -102,11 +104,11 @@ export default function PhotoManager() {
   const [seriesFilter, setSeriesFilter] = useState('');
 
   // 삭제 및 수정 모달 상태
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [editingPhoto, setEditingPhoto] = useState<Photo | null>(null);
-  const [form, setForm] = useState<EditFormState | null>(null);
+  const [deletingId, setDeletingId] = useState(null as string | null);
+  const [editingPhoto, setEditingPhoto] = useState(null as Photo | null);
+  const [form, setForm] = useState(null as EditFormState | null);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState(null as string | null);
 
   async function loadData() {
     setLoading(true);
@@ -143,7 +145,6 @@ export default function PhotoManager() {
     void loadData();
   }, []);
 
-  // 수정 모달 ESC 키로 닫기
   useEffect(() => {
     if (!editingPhoto) return;
 
@@ -209,6 +210,7 @@ export default function PhotoManager() {
     setEditingPhoto(photo);
     setForm(photoToForm(photo));
     setSaveError(null);
+    setStatusMessage(null);
   }
 
   function closeEditModal() {
@@ -224,6 +226,7 @@ export default function PhotoManager() {
 
     setSaving(true);
     setSaveError(null);
+    setStatusMessage(null);
 
     const tags = form.tagsInput
       .split(',')
@@ -269,31 +272,62 @@ export default function PhotoManager() {
     );
     setEditingPhoto(null);
     setForm(null);
+    setStatusMessage('사진 정보가 수정되었습니다.');
   }
 
   async function handleDelete(photo: Photo) {
     const label = photo.title ? `"${photo.title}"` : '이 사진';
     const confirmed = window.confirm(
-      `${label}을(를) 포트폴리오에서 삭제할까요?\n(데이터베이스에서 즉시 제거되며 되돌릴 수 없습니다.)`
+      `${label}을(를) 완전히 삭제할까요?\n(Supabase DB 기록과 Cloudinary 서버 원본 이미지 파일이 함께 삭제되며 되돌릴 수 없습니다.)`
     );
     if (!confirmed) return;
 
     setDeletingId(photo.id);
     setErrorMessage(null);
+    setStatusMessage(null);
 
-    const { error } = await supabase
-      .from('photos')
-      .delete()
-      .eq('id', photo.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
 
-    setDeletingId(null);
+      if (!accessToken) {
+        setDeletingId(null);
+        setErrorMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+        return;
+      }
 
-    if (error) {
-      setErrorMessage(`삭제에 실패했습니다: ${error.message}`);
-      return;
+      const response = await fetch('/api/admin/delete-photo', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ photoId: photo.id }),
+      });
+
+      const result = (await response.json().catch(() => null)) as
+        | { ok?: boolean; cloudinaryResult?: string; error?: string }
+        | null;
+
+      setDeletingId(null);
+
+      if (!response.ok || !result?.ok) {
+        setErrorMessage(
+          result?.error ?? `삭제 요청에 실패했습니다 (HTTP ${response.status}).`
+        );
+        return;
+      }
+
+      setPhotos((prev) => prev.filter((item) => item.id !== photo.id));
+      setStatusMessage(
+        result.cloudinaryResult === 'ok'
+          ? 'DB 기록과 Cloudinary 서버 원본 이미지가 모두 삭제되었습니다.'
+          : 'DB 기록이 삭제되었습니다. (Cloudinary 원본은 이미 삭제된 상태입니다.)'
+      );
+    } catch {
+      setDeletingId(null);
+      setErrorMessage('서버와 통신하는 중 오류가 발생했습니다.');
     }
-
-    setPhotos((prev) => prev.filter((item) => item.id !== photo.id));
   }
 
   const inputClass =
@@ -373,6 +407,13 @@ export default function PhotoManager() {
         <div className="flex items-center gap-2 rounded-xl border border-red-900/70 bg-red-950/50 px-4 py-3 text-sm text-red-200">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-900/60 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-300">
+          <Check className="h-4 w-4 shrink-0" />
+          <span>{statusMessage}</span>
         </div>
       )}
 
@@ -507,7 +548,6 @@ export default function PhotoManager() {
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-5">
-              {/* 미리보기 */}
               <div className="flex max-h-52 items-center justify-center rounded-xl bg-neutral-950 p-2">
                 <img
                   src={getOptimizedImageUrl(editingPhoto.image_url, 800)}
@@ -516,7 +556,6 @@ export default function PhotoManager() {
                 />
               </div>
 
-              {/* 기본 분류 정보 */}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <label className={labelClass}>제목</label>
@@ -607,7 +646,6 @@ export default function PhotoManager() {
                 />
               </div>
 
-              {/* EXIF 정보 */}
               <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5">
                 <p className="mb-2.5 text-[11px] font-medium tracking-wider text-neutral-500 uppercase">
                   EXIF Metadata
@@ -694,7 +732,6 @@ export default function PhotoManager() {
                 </div>
               </div>
 
-              {/* 정렬 순서 & 대표 사진 */}
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="w-28">
