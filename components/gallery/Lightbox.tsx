@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -33,6 +33,8 @@ interface LightboxProps {
   launchOrigin?: LaunchOrigin | null;
 }
 
+const ARROW_AUTO_HIDE_MS = 1800;
+
 export default function Lightbox({
   photos,
   currentIndex,
@@ -42,11 +44,67 @@ export default function Lightbox({
 }: LightboxProps) {
   const { lang } = useLanguage();
   const [showInfo, setShowInfo] = useState(true);
+  const [autoHideEnabled, setAutoHideEnabled] = useState(false);
+  const [arrowsVisible, setArrowsVisible] = useState(true);
+
   const swipeStartXRef = useRef(null as number | null);
+  const didSwipeRef = useRef(false);
+  const hideArrowsTimerRef = useRef(null as number | null);
 
   const photo = currentIndex !== null ? photos[currentIndex] ?? null : null;
   const hasPrev = currentIndex !== null && currentIndex > 0;
   const hasNext = currentIndex !== null && currentIndex < photos.length - 1;
+
+  // 모바일 화면 폭(< 768px) 또는 터치 중심 기기(스마트폰 가로 모드 포함)에서만 자동 숨김 활성화
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const handleChange = () => {
+      setAutoHideEnabled(mq.matches);
+    };
+
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const clearArrowsTimer = useCallback(() => {
+    if (hideArrowsTimerRef.current !== null) {
+      window.clearTimeout(hideArrowsTimerRef.current);
+      hideArrowsTimerRef.current = null;
+    }
+  }, []);
+
+  const wakeArrows = useCallback(() => {
+    setArrowsVisible(true);
+    clearArrowsTimer();
+    hideArrowsTimerRef.current = window.setTimeout(() => {
+      setArrowsVisible(false);
+    }, ARROW_AUTO_HIDE_MS);
+  }, [clearArrowsTimer]);
+
+  // 라이트박스가 열리거나 사진이 바뀔 때 화살표를 잠시 보여준 뒤 타이머 재시작
+  useEffect(() => {
+    if (currentIndex === null) {
+      clearArrowsTimer();
+      return;
+    }
+
+    if (autoHideEnabled) {
+      wakeArrows();
+    } else {
+      clearArrowsTimer();
+      setArrowsVisible(true);
+    }
+
+    return () => {
+      clearArrowsTimer();
+    };
+  }, [currentIndex, autoHideEnabled, wakeArrows, clearArrowsTimer]);
+
+  const handleUserInteraction = useCallback(() => {
+    if (!autoHideEnabled) return;
+    wakeArrows();
+  }, [autoHideEnabled, wakeArrows]);
 
   useEffect(() => {
     if (currentIndex === null) return;
@@ -119,6 +177,7 @@ export default function Lightbox({
   const isFromCardOrigin = Boolean(
     photo && launchOrigin && launchOrigin.photoId === photo.id
   );
+  const showNavArrows = !autoHideEnabled || arrowsVisible;
 
   return (
     <AnimatePresence>
@@ -130,7 +189,17 @@ export default function Lightbox({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.28 }}
-          onClick={onClose}
+          onPointerDownCapture={handleUserInteraction}
+          onPointerMoveCapture={handleUserInteraction}
+          onTouchStartCapture={handleUserInteraction}
+          onTouchMoveCapture={handleUserInteraction}
+          onClick={() => {
+            if (didSwipeRef.current) {
+              didSwipeRef.current = false;
+              return;
+            }
+            onClose();
+          }}
           onContextMenu={(e) => e.preventDefault()}
           className="fixed inset-0 z-50 flex flex-col justify-between bg-neutral-950/95 backdrop-blur-md select-none"
         >
@@ -168,7 +237,15 @@ export default function Lightbox({
 
           <div
             onTouchStart={(e) => {
+              didSwipeRef.current = false;
               swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchMove={(e) => {
+              if (swipeStartXRef.current === null) return;
+              const currentX = e.touches[0]?.clientX ?? swipeStartXRef.current;
+              if (Math.abs(currentX - swipeStartXRef.current) > 12) {
+                didSwipeRef.current = true;
+              }
             }}
             onTouchEnd={(e) => {
               if (swipeStartXRef.current === null) return;
@@ -189,11 +266,17 @@ export default function Lightbox({
               <button
                 type="button"
                 aria-label={lang === 'en' ? 'Previous photo' : '이전 사진'}
+                aria-hidden={!showNavArrows}
+                tabIndex={showNavArrows ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectIndex(currentIndex - 1);
                 }}
-                className="absolute left-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:left-5"
+                className={`absolute left-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/75 p-2.5 text-neutral-200 backdrop-blur-sm transition-all duration-300 hover:border-neutral-600 hover:bg-neutral-800 sm:left-5 ${
+                  showNavArrows
+                    ? 'pointer-events-auto opacity-100'
+                    : 'pointer-events-none opacity-0'
+                }`}
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -245,11 +328,17 @@ export default function Lightbox({
               <button
                 type="button"
                 aria-label={lang === 'en' ? 'Next photo' : '다음 사진'}
+                aria-hidden={!showNavArrows}
+                tabIndex={showNavArrows ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectIndex(currentIndex + 1);
                 }}
-                className="absolute right-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/80 p-2.5 text-neutral-200 transition hover:border-neutral-600 hover:bg-neutral-800 sm:right-5"
+                className={`absolute right-3 z-20 rounded-full border border-neutral-800 bg-neutral-900/75 p-2.5 text-neutral-200 backdrop-blur-sm transition-all duration-300 hover:border-neutral-600 hover:bg-neutral-800 sm:right-5 ${
+                  showNavArrows
+                    ? 'pointer-events-auto opacity-100'
+                    : 'pointer-events-none opacity-0'
+                }`}
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
