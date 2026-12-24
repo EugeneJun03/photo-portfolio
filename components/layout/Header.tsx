@@ -72,20 +72,20 @@ export default function Header() {
   }, [loadBrand]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md transition-colors duration-300">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 w-full border-b border-line bg-canvas/85 backdrop-blur-md transition-colors duration-300">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3.5 sm:h-16 sm:px-6 lg:px-8">
         <Link
           href="/"
           aria-label={`${brandTitle} 홈으로 이동`}
-          className="group inline-flex items-center gap-2.5 text-ink transition"
+          className="group inline-flex min-w-0 items-center gap-2 text-ink transition sm:gap-2.5"
         >
-          {/* 뷰파인더 초점 프레임 심볼 (호버 시 4모서리 초점 수축 모션) */}
-          <span className="relative flex h-6 w-6 items-center justify-center text-ink">
+          {/* 뷰파인더 초점 프레임 심볼 (shrink-0으로 비율 왜곡 방지) */}
+          <span className="relative flex h-5 w-5 shrink-0 items-center justify-center text-ink sm:h-6 sm:w-6">
             <svg
               viewBox="0 0 24 24"
               fill="none"
               aria-hidden="true"
-              className="h-[21px] w-[21px] overflow-visible"
+              className="h-[18px] w-[18px] overflow-visible sm:h-[21px] sm:w-[21px]"
             >
               <path
                 d="M3 8.5V3H8.5"
@@ -125,25 +125,25 @@ export default function Header() {
             </svg>
           </span>
 
-          {/* 브랜드 타이틀 / 서브타이틀 워드마크 */}
-          <span className="inline-flex items-baseline gap-1.5">
-            <span className="text-[13px] font-semibold tracking-[0.22em] text-ink uppercase">
+          {/* 브랜드 워드마크: 모바일 세로에서는 메인 타이틀만, sm(640px) 이상에서 서브타이틀 함께 표시 */}
+          <span className="inline-flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-xs font-semibold tracking-[0.16em] text-ink uppercase sm:text-[13px] sm:tracking-[0.22em]">
               {brandTitle}
             </span>
             {brandSubtitle && (
-              <>
+              <span className="hidden items-baseline gap-1.5 sm:inline-flex">
                 <span className="font-mono text-xs text-ink-subtle transition-transform duration-300 group-hover:translate-x-0.5">
                   /
                 </span>
                 <span className="font-mono text-[11px] tracking-[0.2em] text-ink-muted uppercase transition-colors duration-300 group-hover:text-ink">
                   {brandSubtitle}
                 </span>
-              </>
+              </span>
             )}
           </span>
         </Link>
 
-        <nav className="flex items-center gap-1 sm:gap-2">
+        <nav className="flex shrink-0 items-center gap-0.5 sm:gap-2">
           {NAV_ITEMS.map((item) => {
             const isActive =
               item.href === '/'
@@ -154,7 +154,7 @@ export default function Header() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex h-8 shrink-0 items-center justify-center rounded-full px-2.5 text-[11px] font-medium whitespace-nowrap leading-none transition sm:px-3 sm:text-xs ${
                   isActive
                     ? 'bg-ink text-canvas'
                     : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
@@ -176,12 +176,12 @@ export default function Header() {
                   : '다크 모드로 전환'
                 : '테마 전환'
             }
-            className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-muted transition hover:border-line-strong hover:text-ink"
+            className="ml-0.5 inline-flex h-8 w-8 shrink-0 appearance-none items-center justify-center rounded-full border border-line bg-surface p-0 leading-none text-ink-muted transition hover:border-line-strong hover:text-ink sm:ml-1"
           >
             {mounted && theme === 'light' ? (
-              <Moon className="h-3.5 w-3.5" />
+              <Moon className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Sun className="h-3.5 w-3.5" />
+              <Sun className="h-3.5 w-3.5 shrink-0" />
             )}
           </button>
 
@@ -189,10 +189,10 @@ export default function Header() {
             <Link
               href="/admin"
               title="관리자 페이지"
-              className="ml-0.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-line-strong"
+              className="relative ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-surface p-0 text-xs font-medium leading-none text-ink transition hover:border-line-strong sm:w-auto sm:px-3"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <Settings className="h-3.5 w-3.5 text-ink-muted" />
+              <span className="absolute top-0 right-0 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-canvas sm:static sm:h-1.5 sm:w-1.5 sm:ring-0" />
+              <Settings className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
               <span className="hidden sm:inline">Admin</span>
             </Link>
           )}

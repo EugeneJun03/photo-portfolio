@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Cormorant_Garamond, Inter, Noto_Sans_KR } from 'next/font/google';
 import Footer from '@/components/layout/Footer';
 import PhotoProtection from '@/components/layout/PhotoProtection';
@@ -28,6 +28,12 @@ const cormorant = Cormorant_Garamond({
 export async function generateMetadata(): Promise<Metadata> {
   return buildPortfolioMetadata();
 }
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 const themeInitScript = `
   try {

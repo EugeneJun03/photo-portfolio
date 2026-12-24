@@ -46,7 +46,7 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <Header />
-      <main>
+      <main className="w-full overflow-x-clip">
         <PhotoGallery
           photos={photos}
           seriesList={seriesList}

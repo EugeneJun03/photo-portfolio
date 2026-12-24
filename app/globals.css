@@ -43,7 +43,17 @@
   --font-serif: var(--font-cormorant), Georgia, serif;
 }
 
+html,
 body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  position: relative;
   background-color: var(--canvas);
   color: var(--ink);
   transition: background-color 0.35s ease, color 0.35s ease;
