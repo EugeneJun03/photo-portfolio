@@ -7,29 +7,78 @@ function containsKorean(text: string): boolean {
   return /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(text);
 }
 
-async function translateKoToEn(text: string): Promise<string> {
-  const trimmed = text.trim();
-  if (!trimmed || !containsKorean(trimmed)) {
-    return trimmed;
-  }
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
 
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${encodeURIComponent(
-    trimmed
-  )}`;
+/**
+ * 0순위 (선택): 환경 변수에 DEEPL_API_KEY가 등록된 경우 공식 API 사용
+ */
+async function translateWithDeepL(
+  text: string,
+  apiKey: string
+): Promise<string> {
+  const host = apiKey.endsWith(':fx')
+    ? 'https://api-free.deepl.com'
+    : 'https://api.deepl.com';
 
-  const res = await fetch(url, {
+  const res = await fetch(`${host}/v2/translate`, {
+    method: 'POST',
     headers: {
-      'User-Agent': 'Mozilla/5.0',
+      Authorization: `DeepL-Auth-Key ${apiKey}`,
+      'Content-Type': 'application/json',
     },
+    body: JSON.stringify({
+      text: [text],
+      source_lang: 'KO',
+      target_lang: 'EN-US',
+    }),
   });
 
   if (!res.ok) {
-    throw new Error(`번역 응답 오류 (HTTP ${res.status})`);
+    throw new Error(`DeepL HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as {
+    translations?: Array<{ text?: string }>;
+  };
+  const translated = data.translations?.[0]?.text?.trim();
+  if (!translated) {
+    throw new Error('DeepL 응답 비어 있음');
+  }
+
+  return translated;
+}
+
+/**
+ * 1순위: Google GTX POST 방식 (브라우저 헤더 적용)
+ */
+async function translateWithGoogleGtx(text: string): Promise<string> {
+  const body = new URLSearchParams({ q: text });
+
+  const res = await fetch(
+    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: 'application/json, text/plain, */*',
+      },
+      body: body.toString(),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(`Google HTTP ${res.status}`);
   }
 
   const data = (await res.json()) as unknown;
   if (!Array.isArray(data) || !Array.isArray(data[0])) {
-    throw new Error('번역 데이터 형식을 해석하지 못했습니다.');
+    throw new Error('Google 번역 데이터 파싱 실패');
   }
 
   const chunks = data[0] as unknown[];
@@ -42,7 +91,174 @@ async function translateKoToEn(text: string): Promise<string> {
     .join('')
     .trim();
 
-  return merged || trimmed;
+  if (!merged) {
+    throw new Error('Google 번역 결과 비어 있음');
+  }
+
+  return merged;
+}
+
+/**
+ * MyMemory API의 쿼리당 500바이트 제한을 넘지 않도록 UTF-8 바이트 기준으로 문장을 안전하게 분할
+ */
+function splitIntoByteSafeChunks(line: string, maxBytes = 400): string[] {
+  if (Buffer.byteLength(line, 'utf8') <= maxBytes) {
+    return [line];
+  }
+
+  const sentences = line.match(/[^.!?]+[.!?]*\s*/g) ?? [line];
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const sentence of sentences) {
+    if (Buffer.byteLength(current + sentence, 'utf8') <= maxBytes) {
+      current += sentence;
+      continue;
+    }
+
+    if (current.trim()) {
+      chunks.push(current.trim());
+      current = '';
+    }
+
+    if (Buffer.byteLength(sentence, 'utf8') <= maxBytes) {
+      current = sentence;
+    } else {
+      let charChunk = '';
+      for (const ch of sentence) {
+        if (Buffer.byteLength(charChunk + ch, 'utf8') > maxBytes) {
+          if (charChunk.trim()) chunks.push(charChunk.trim());
+          charChunk = ch;
+        } else {
+          charChunk += ch;
+        }
+      }
+      current = charChunk;
+    }
+  }
+
+  if (current.trim()) {
+    chunks.push(current.trim());
+  }
+
+  return chunks;
+}
+
+/**
+ * 2순위 자동 우회(Fallback): Google 429 발생 시 MyMemory 무료 번역 API로 처리
+ */
+async function translateWithMyMemory(
+  text: string,
+  adminEmail?: string
+): Promise<string> {
+  const chunks = splitIntoByteSafeChunks(text, 400);
+  const translatedChunks: string[] = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (i > 0) {
+      await sleep(140);
+    }
+
+    const params = new URLSearchParams({
+      q: chunks[i],
+      langpair: 'ko|en',
+    });
+    if (adminEmail) {
+      params.set('de', adminEmail);
+    }
+
+    const res = await fetch(
+      `https://api.mymemory.translated.net/get?${params.toString()}`,
+      {
+        headers: {
+          Accept: 'application/json',
+        },
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(`백업 번역 서버 응답 오류 (HTTP ${res.status})`);
+    }
+
+    const data = (await res.json()) as {
+      responseStatus?: number | string;
+      responseData?: { translatedText?: string };
+    };
+
+    const translated = data.responseData?.translatedText?.trim() ?? '';
+    if (
+      Number(data.responseStatus) !== 200 ||
+      !translated ||
+      translated.startsWith('MYMEMORY WARNING')
+    ) {
+      throw new Error('일시적인 번역 호출 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+
+    translatedChunks.push(translated);
+  }
+
+  return translatedChunks.join(' ').trim();
+}
+
+async function translateSingleLine(
+  line: string,
+  adminEmail?: string
+): Promise<string> {
+  const trimmed = line.trim();
+  if (!trimmed || !containsKorean(trimmed)) {
+    return trimmed;
+  }
+
+  const deeplKey = process.env.DEEPL_API_KEY?.trim();
+  if (deeplKey) {
+    try {
+      return await translateWithDeepL(trimmed, deeplKey);
+    } catch {
+      // DeepL 실패 시 다음 엔진으로 자동 전환
+    }
+  }
+
+  try {
+    return await translateWithGoogleGtx(trimmed);
+  } catch {
+    // Google HTTP 429 등 발생 시 MyMemory로 즉시 자동 우회
+    return await translateWithMyMemory(trimmed, adminEmail);
+  }
+}
+
+async function translatePreservingParagraphs(
+  rawText: string,
+  adminEmail?: string
+): Promise<string> {
+  const trimmed = rawText.trim();
+  if (!trimmed || !containsKorean(trimmed)) {
+    return trimmed;
+  }
+
+  const lines = rawText.split(/\r?\n/);
+  const resultLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) {
+      resultLines.push('');
+      continue;
+    }
+
+    if (!containsKorean(line)) {
+      resultLines.push(line);
+      continue;
+    }
+
+    if (resultLines.some((prev) => prev.length > 0)) {
+      await sleep(150);
+    }
+
+    const translatedLine = await translateSingleLine(line, adminEmail);
+    resultLines.push(translatedLine);
+  }
+
+  return resultLines.join('\n').trim();
 }
 
 export async function POST(request: Request) {
@@ -84,7 +300,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let texts: Record<string, string> = {};
+  const texts: Record<string, string> = {};
   try {
     const body = (await request.json()) as { texts?: Record<string, unknown> };
     if (body.texts && typeof body.texts === 'object') {
@@ -107,16 +323,39 @@ export async function POST(request: Request) {
   }
 
   try {
-    const translatedPairs = await Promise.all(
-      entries.map(async ([key, value]) => {
-        const translated = await translateKoToEn(value);
-        return [key, translated] as const;
-      })
-    );
+    const translations: Record<string, string> = {};
+    const memo = new Map<string, string>();
+    let networkCallCount = 0;
+
+    for (const [key, value] of entries) {
+      const trimmed = value.trim();
+      if (!trimmed || !containsKorean(trimmed)) {
+        translations[key] = trimmed;
+        continue;
+      }
+
+      const cached = memo.get(trimmed);
+      if (cached !== undefined) {
+        translations[key] = cached;
+        continue;
+      }
+
+      if (networkCallCount > 0) {
+        await sleep(160);
+      }
+
+      const translated = await translatePreservingParagraphs(
+        value,
+        user.email ?? undefined
+      );
+      memo.set(trimmed, translated);
+      translations[key] = translated;
+      networkCallCount += 1;
+    }
 
     return NextResponse.json({
       ok: true,
-      translations: Object.fromEntries(translatedPairs),
+      translations,
     });
   } catch (err) {
     const msg =
