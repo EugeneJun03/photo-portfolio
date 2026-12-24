@@ -111,22 +111,24 @@ export default function FilterBar({
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 inline-flex items-center gap-1.5 text-xs text-ink-subtle">
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            필터
+            {lang === 'en' ? 'Filter' : '필터'}
           </span>
 
           {options.years.length > 0 && (
             <select
-              aria-label="촬영 연도 필터"
+              aria-label={lang === 'en' ? 'Filter by year' : '촬영 연도 필터'}
               value={filters.year ?? ''}
               onChange={(e) =>
                 updateFilter({ year: e.target.value || null })
               }
               className={selectClass}
             >
-              <option value="">모든 연도</option>
+              <option value="">
+                {lang === 'en' ? 'All Years' : '모든 연도'}
+              </option>
               {options.years.map((year) => (
                 <option key={year} value={year}>
-                  {year}년
+                  {lang === 'en' ? year : `${year}년`}
                 </option>
               ))}
             </select>
@@ -134,14 +136,16 @@ export default function FilterBar({
 
           {seriesList.length > 0 && (
             <select
-              aria-label="연작 필터"
+              aria-label={lang === 'en' ? 'Filter by series' : '연작 필터'}
               value={filters.seriesId ?? ''}
               onChange={(e) =>
                 updateFilter({ seriesId: e.target.value || null })
               }
               className={selectClass}
             >
-              <option value="">모든 연작</option>
+              <option value="">
+                {lang === 'en' ? 'All Series' : '모든 연작'}
+              </option>
               {seriesList.map((series) => (
                 <option key={series.id} value={series.id}>
                   {pickText(lang, series.title, series.title_en)}
@@ -152,14 +156,18 @@ export default function FilterBar({
 
           {options.cameras.length > 0 && (
             <select
-              aria-label="카메라 모델 필터"
+              aria-label={
+                lang === 'en' ? 'Filter by camera' : '카메라 모델 필터'
+              }
               value={filters.cameraModel ?? ''}
               onChange={(e) =>
                 updateFilter({ cameraModel: e.target.value || null })
               }
               className={selectClass}
             >
-              <option value="">모든 카메라</option>
+              <option value="">
+                {lang === 'en' ? 'All Cameras' : '모든 카메라'}
+              </option>
               {options.cameras.map((camera) => (
                 <option key={camera} value={camera}>
                   {camera}
@@ -170,7 +178,11 @@ export default function FilterBar({
 
           {options.focalLengths.length > 0 && (
             <select
-              aria-label="렌즈 초점거리 필터"
+              aria-label={
+                lang === 'en'
+                  ? 'Filter by focal length'
+                  : '렌즈 초점거리 필터'
+              }
               value={
                 filters.focalLength !== null &&
                 filters.focalLength !== undefined
@@ -184,7 +196,9 @@ export default function FilterBar({
               }
               className={selectClass}
             >
-              <option value="">모든 화각 (mm)</option>
+              <option value="">
+                {lang === 'en' ? 'All Focal Lengths' : '모든 화각 (mm)'}
+              </option>
               {options.focalLengths.map((mm) => (
                 <option key={mm} value={mm}>
                   {mm}mm
@@ -197,16 +211,30 @@ export default function FilterBar({
             <button
               type="button"
               onClick={resetFilters}
+              aria-label={lang === 'en' ? 'Reset filters' : '필터 초기화'}
               className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-muted hover:text-ink"
             >
               <RotateCcw className="h-3 w-3" />
-              초기화
+              {lang === 'en' ? 'Reset' : '초기화'}
             </button>
           )}
         </div>
 
-        <p className="text-xs text-ink-subtle">
-          총 <strong className="font-medium text-ink">{filteredCount}</strong>장
+        <p className="text-xs text-ink-muted">
+          {lang === 'en' ? (
+            <>
+              <strong className="font-semibold text-ink">
+                {filteredCount}
+              </strong>{' '}
+              {filteredCount === 1 ? 'photo' : 'photos'}
+            </>
+          ) : (
+            <>
+              총{' '}
+              <strong className="font-semibold text-ink">{filteredCount}</strong>
+              장
+            </>
+          )}
         </p>
       </div>
     </section>

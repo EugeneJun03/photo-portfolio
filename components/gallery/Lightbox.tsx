@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowUpRight,
   Calendar,
   Camera,
   ChevronLeft,
@@ -108,6 +110,7 @@ export default function Lightbox({
   const displaySeriesTitle = photo?.series
     ? pickText(lang, photo.series.title, photo.series.title_en)
     : '';
+  const seriesSlug = photo?.series?.slug ?? null;
   const displayTags = photo
     ? pickTags(lang, photo.tags, photo.tags_en)
     : [];
@@ -271,10 +274,29 @@ export default function Lightbox({
                           {displayTitle}
                         </h2>
                       )}
-                      {displaySeriesTitle && (
-                        <span className="rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-0.5 text-[11px] text-neutral-300">
-                          {displaySeriesTitle}
-                        </span>
+                      {displaySeriesTitle && seriesSlug ? (
+                        <Link
+                          href={`/series/${seriesSlug}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onClose();
+                          }}
+                          title={
+                            lang === 'en'
+                              ? `View "${displaySeriesTitle}" series`
+                              : `"${displaySeriesTitle}" 연작 보러가기`
+                          }
+                          className="group inline-flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-900 px-2.5 py-0.5 text-[11px] text-neutral-200 transition hover:border-neutral-400 hover:bg-neutral-800 hover:text-white"
+                        >
+                          <span>{displaySeriesTitle}</span>
+                          <ArrowUpRight className="h-3 w-3 text-neutral-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+                        </Link>
+                      ) : (
+                        displaySeriesTitle && (
+                          <span className="rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-0.5 text-[11px] text-neutral-300">
+                            {displaySeriesTitle}
+                          </span>
+                        )
                       )}
                     </div>
 

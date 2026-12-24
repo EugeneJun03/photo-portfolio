@@ -247,14 +247,16 @@ export default function PhotoGallery({
         {filteredPhotos.length === 0 ? (
           <div className="py-24 text-center">
             <p className="text-sm text-ink-muted">
-              선택한 조건에 맞는 사진이 없습니다.
+              {lang === 'en'
+                ? 'No photographs match the selected filters.'
+                : '선택한 조건에 맞는 사진이 없습니다.'}
             </p>
             <button
               type="button"
               onClick={() => handleFilterChange({})}
               className="mt-4 rounded-full border border-line-strong px-4 py-1.5 text-xs text-ink transition hover:bg-surface-muted"
             >
-              전체 사진 보기
+              {lang === 'en' ? 'View all photos' : '전체 사진 보기'}
             </button>
           </div>
         ) : (

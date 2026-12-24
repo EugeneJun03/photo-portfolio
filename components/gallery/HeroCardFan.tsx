@@ -489,7 +489,11 @@ export default function HeroCardFan({
           onClick={onScrollToGallery}
           className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/80 px-4 py-1.5 text-xs text-ink-muted backdrop-blur-sm transition hover:border-line-strong hover:text-ink"
         >
-          <span>아래 전체 아카이브 둘러보기 ({totalCount}장)</span>
+          <span>
+            {lang === 'en'
+              ? `Explore Full Archive (${totalCount})`
+              : `아래 전체 아카이브 둘러보기 (${totalCount}장)`}
+          </span>
           <ArrowDown className="h-3.5 w-3.5" />
         </button>
       </div>
