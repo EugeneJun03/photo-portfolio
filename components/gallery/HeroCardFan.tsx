@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { useLanguage } from '@/components/layout/LanguageProvider';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { pickText } from '@/lib/i18n';
 import {
   getHeroCroppedImageStyle,
   getUnifiedHeroCardDimensions,
@@ -29,6 +31,8 @@ export default function HeroCardFan({
   onSelectPhoto,
   onScrollToGallery,
 }: HeroCardFanProps) {
+  const { lang } = useLanguage();
+
   const deckPhotos = useMemo(() => {
     const selected = photos
       .filter((p) => p.is_featured)
@@ -238,8 +242,9 @@ export default function HeroCardFan({
           Draw a Frame from the Archive
         </h1>
         <p className="mt-2 text-xs text-ink-muted sm:text-sm">
-          카드를 골라 클릭하면 아래 갤러리로 이동해 원본 구도로 확대됩니다 ·
-          양끝에 마우스를 두거나 스와이프해 다른 사진을 돌려보세요
+          {lang === 'en'
+            ? 'Select a card to jump to the gallery and view the full image · hover near either edge or swipe to browse more photos'
+            : '카드를 골라 클릭하면 아래 갤러리로 이동해 원본 구도로 확대됩니다 · 양끝에 마우스를 두거나 스와이프해 다른 사진을 돌려보세요'}
         </p>
       </div>
 
@@ -404,7 +409,10 @@ export default function HeroCardFan({
                   >
                     <img
                       src={getOptimizedImageUrl(photo.image_url, 900)}
-                      alt={photo.title ?? `대표 사진 #${deckIdx + 1}`}
+                      alt={
+                        pickText(lang, photo.title, photo.title_en) ||
+                        `대표 사진 #${deckIdx + 1}`
+                      }
                       draggable={false}
                       style={getHeroCroppedImageStyle({
                         photoWidth: photo.width,
@@ -418,9 +426,13 @@ export default function HeroCardFan({
 
                     {isPopped && (
                       <span className="pointer-events-none absolute right-2 bottom-2 z-20 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-medium text-canvas backdrop-blur-sm">
-                        {isTouchDevice
-                          ? '한 번 더 탭하여 감상 ↘'
-                          : '갤러리에서 열기 ↘'}
+                        {lang === 'en'
+                          ? isTouchDevice
+                            ? 'Tap again to view ↘'
+                            : 'Open in gallery ↘'
+                          : isTouchDevice
+                            ? '한 번 더 탭하여 감상 ↘'
+                            : '갤러리에서 열기 ↘'}
                       </span>
                     )}
                   </div>
@@ -451,7 +463,11 @@ export default function HeroCardFan({
           {spotlightPhoto && (
             <>
               <p className="text-sm font-medium text-ink">
-                {spotlightPhoto.title || 'Untitled Frame'}
+                {pickText(
+                  lang,
+                  spotlightPhoto.title,
+                  spotlightPhoto.title_en
+                ) || 'Untitled Frame'}
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
                 {[

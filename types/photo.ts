@@ -14,8 +14,10 @@ export type PhotoCategory = (typeof PHOTO_CATEGORIES)[number]['value'];
 export interface Series {
   id: string;
   title: string;
+  title_en?: string | null;
   slug: string;
   description: string | null;
+  description_en?: string | null;
   cover_image_url: string | null;
   sort_order: number;
   created_at: string;
@@ -25,7 +27,9 @@ export interface Series {
 export interface Photo {
   id: string;
   title: string | null;
+  title_en?: string | null;
   caption: string | null;
+  caption_en?: string | null;
 
   image_url: string;
   public_id: string;
@@ -36,8 +40,10 @@ export interface Photo {
   series_id: string | null;
   category: string; // 기본값: PHOTO_CATEGORIES의 value
   tags: string[];
+  tags_en?: string[];
   taken_at: string | null;
   location: string | null;
+  location_en?: string | null;
 
   camera_make: string | null;
   camera_model: string | null;
@@ -60,7 +66,7 @@ export interface Photo {
 
 // Supabase에서 연작 정보까지 함께 조회(join)할 때 사용
 export interface PhotoWithSeries extends Photo {
-  series: Pick<Series, 'id' | 'title' | 'slug'> | null;
+  series: Pick<Series, 'id' | 'title' | 'title_en' | 'slug'> | null;
 }
 
 // 새 연작/사진 추가(INSERT)할 때 사용 (자동 생성 컬럼은 제외/선택 처리)
@@ -106,10 +112,15 @@ export type HeroCardRatio = '3:4' | '4:5' | '1:1' | '4:3';
 export interface SiteProfile {
   id: number;
   name: string;
+  name_en?: string | null;
   role: string;
+  role_en?: string | null;
   location: string;
+  location_en?: string | null;
   headline: string;
+  headline_en?: string | null;
   bio: string;
+  bio_en?: string | null;
   instagram_handle: string;
   instagram_url: string;
   email: string;

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, Layers, Upload } from 'lucide-react';
 import Header from '@/components/layout/Header';
+import LocalizedText from '@/components/layout/LocalizedText';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
 import { supabase } from '@/lib/supabase';
 import type { Series } from '@/types/photo';
@@ -131,7 +132,10 @@ export default async function SeriesListPage() {
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-xs text-ink-subtle">
-                          대표 사진 없음
+                          <LocalizedText
+                            en="No cover image"
+                            ko="대표 사진 없음"
+                          />
                         </div>
                       )}
 
@@ -144,11 +148,17 @@ export default async function SeriesListPage() {
                   <div className="flex items-start justify-between gap-4 px-0.5">
                     <div className="space-y-1.5">
                       <h2 className="text-lg font-semibold tracking-tight text-ink transition group-hover:opacity-80">
-                        {series.title}
+                        <LocalizedText
+                          en={series.title_en}
+                          ko={series.title}
+                        />
                       </h2>
-                      {series.description && (
+                      {(series.description || series.description_en) && (
                         <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
-                          {series.description}
+                          <LocalizedText
+                            en={series.description_en}
+                            ko={series.description}
+                          />
                         </p>
                       )}
                       <div className="flex items-center gap-3 pt-1 font-mono text-xs text-ink-subtle">

@@ -11,7 +11,9 @@ import {
   MapPin,
   X,
 } from 'lucide-react';
+import { useLanguage } from '@/components/layout/LanguageProvider';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { formatPhotoDate, pickTags, pickText } from '@/lib/i18n';
 import type { PhotoWithSeries } from '@/types/photo';
 
 export interface LaunchOrigin {
@@ -29,17 +31,6 @@ interface LightboxProps {
   launchOrigin?: LaunchOrigin | null;
 }
 
-function formatDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('ko-KR', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
-}
-
 export default function Lightbox({
   photos,
   currentIndex,
@@ -47,6 +38,7 @@ export default function Lightbox({
   onSelectIndex,
   launchOrigin,
 }: LightboxProps) {
+  const { lang } = useLanguage();
   const [showInfo, setShowInfo] = useState(true);
   const swipeStartXRef = useRef(null as number | null);
 
@@ -104,7 +96,23 @@ export default function Lightbox({
         .join(' · ')
     : '';
 
-  const formattedDate = photo ? formatDate(photo.taken_at) : null;
+  const displayTitle = photo
+    ? pickText(lang, photo.title, photo.title_en)
+    : '';
+  const displayCaption = photo
+    ? pickText(lang, photo.caption, photo.caption_en)
+    : '';
+  const displayLocation = photo
+    ? pickText(lang, photo.location, photo.location_en)
+    : '';
+  const displaySeriesTitle = photo?.series
+    ? pickText(lang, photo.series.title, photo.series.title_en)
+    : '';
+  const displayTags = photo
+    ? pickTags(lang, photo.tags, photo.tags_en)
+    : [];
+  const formattedDate = photo ? formatPhotoDate(photo.taken_at, lang) : null;
+
   const isFromCardOrigin = Boolean(
     photo && launchOrigin && launchOrigin.photoId === photo.id
   );
@@ -123,7 +131,6 @@ export default function Lightbox({
           onContextMenu={(e) => e.preventDefault()}
           className="fixed inset-0 z-50 flex flex-col justify-between bg-neutral-950/95 backdrop-blur-md select-none"
         >
-          {/* 상단 컨트롤 바 */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="flex items-center justify-between px-4 py-3 sm:px-6"
@@ -148,7 +155,7 @@ export default function Lightbox({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="닫기"
+                aria-label={lang === 'en' ? 'Close' : '닫기'}
                 className="rounded-full border border-neutral-800 p-2 text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-800 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -156,7 +163,6 @@ export default function Lightbox({
             </div>
           </div>
 
-          {/* 중앙 원본 비율 뷰어 (투명 보호막 & 모바일 좌우 스와이프 지원) */}
           <div
             onTouchStart={(e) => {
               swipeStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -179,7 +185,7 @@ export default function Lightbox({
             {hasPrev && (
               <button
                 type="button"
-                aria-label="이전 사진"
+                aria-label={lang === 'en' ? 'Previous photo' : '이전 사진'}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectIndex(currentIndex - 1);
@@ -222,7 +228,10 @@ export default function Lightbox({
               >
                 <img
                   src={getOptimizedImageUrl(photo.image_url, 2200)}
-                  alt={photo.title ?? '포트폴리오 사진'}
+                  alt={
+                    displayTitle ||
+                    (lang === 'en' ? 'Portfolio photograph' : '포트폴리오 사진')
+                  }
                   draggable={false}
                   className="max-h-[76vh] w-auto max-w-[92vw] rounded-[2px] object-contain shadow-2xl"
                 />
@@ -232,7 +241,7 @@ export default function Lightbox({
             {hasNext && (
               <button
                 type="button"
-                aria-label="다음 사진"
+                aria-label={lang === 'en' ? 'Next photo' : '다음 사진'}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectIndex(currentIndex + 1);
@@ -244,7 +253,6 @@ export default function Lightbox({
             )}
           </div>
 
-          {/* 하단 메타데이터 & EXIF 정보 바 */}
           <AnimatePresence>
             {showInfo && (
               <motion.div
@@ -258,20 +266,22 @@ export default function Lightbox({
                 <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      {photo.title && (
+                      {displayTitle && (
                         <h2 className="text-sm font-semibold text-white">
-                          {photo.title}
+                          {displayTitle}
                         </h2>
                       )}
-                      {photo.series && (
+                      {displaySeriesTitle && (
                         <span className="rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-0.5 text-[11px] text-neutral-300">
-                          {photo.series.title}
+                          {displaySeriesTitle}
                         </span>
                       )}
                     </div>
 
-                    {photo.caption && (
-                      <p className="text-xs text-neutral-400">{photo.caption}</p>
+                    {displayCaption && (
+                      <p className="text-xs text-neutral-400">
+                        {displayCaption}
+                      </p>
                     )}
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-[11px] text-neutral-500">
@@ -281,15 +291,15 @@ export default function Lightbox({
                           {formattedDate}
                         </span>
                       )}
-                      {photo.location && (
+                      {displayLocation && (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="h-3 w-3" />
-                          {photo.location}
+                          {displayLocation}
                         </span>
                       )}
-                      {photo.tags.length > 0 && (
+                      {displayTags.length > 0 && (
                         <span className="text-neutral-400">
-                          {photo.tags.map((tag) => `#${tag}`).join(' ')}
+                          {displayTags.map((tag) => `#${tag}`).join(' ')}
                         </span>
                       )}
                     </div>

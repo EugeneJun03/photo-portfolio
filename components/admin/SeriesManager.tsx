@@ -21,11 +21,13 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { translateFieldsToEnglish } from '@/lib/translateClient';
 import { supabase } from '@/lib/supabase';
 import type { Series, SeriesInsert } from '@/types/photo';
 
@@ -43,8 +45,10 @@ interface SeriesPhoto {
 
 interface SeriesEditForm {
   title: string;
+  title_en: string;
   slug: string;
   description: string;
+  description_en: string;
   cover_image_url: string;
   sort_order: string;
 }
@@ -107,8 +111,10 @@ export default function SeriesManager() {
   // 새 연작 생성 폼 상태
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+  const [newTitleEn, setNewTitleEn] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newDescriptionEn, setNewDescriptionEn] = useState('');
   const [creating, setCreating] = useState(false);
 
   // 연작 자체 순서 이동 및 삭제 상태
@@ -120,6 +126,7 @@ export default function SeriesManager() {
   const [editForm, setEditForm] = useState(null as SeriesEditForm | null);
   const [showAllCoverPhotos, setShowAllCoverPhotos] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [translatingEdit, setTranslatingEdit] = useState(false);
   const [editError, setEditError] = useState(null as string | null);
 
   // 연작 내 사진 순서 편집 모달 상태
@@ -277,6 +284,22 @@ export default function SeriesManager() {
 
     setCreating(true);
 
+    let autoTitleEn = cleanText(newTitleEn);
+    let autoDescEn = cleanText(newDescriptionEn);
+    let translationFailed = false;
+    if (!autoTitleEn || (newDescription.trim() && !autoDescEn)) {
+      try {
+        const tr = await translateFieldsToEnglish({
+          title,
+          description: newDescription,
+        });
+        autoTitleEn = autoTitleEn || cleanText(tr.title ?? '');
+        autoDescEn = autoDescEn || cleanText(tr.description ?? '');
+      } catch {
+        translationFailed = true;
+      }
+    }
+
     const nextOrder =
       seriesList.length > 0
         ? Math.max(...seriesList.map((s) => s.sort_order ?? 0)) + 1
@@ -284,8 +307,10 @@ export default function SeriesManager() {
 
     const payload: SeriesInsert = {
       title,
+      title_en: autoTitleEn,
       slug,
       description: cleanText(newDescription),
+      description_en: autoDescEn,
       cover_image_url: null,
       sort_order: nextOrder,
     };
@@ -308,10 +333,16 @@ export default function SeriesManager() {
     const created = data as Series;
     setSeriesList((prev) => [...prev, created]);
     setNewTitle('');
+    setNewTitleEn('');
     setNewSlug('');
     setNewDescription('');
+    setNewDescriptionEn('');
     setShowCreateForm(false);
-    setStatusMessage(`"${created.title}" 연작이 생성되었습니다.`);
+    setStatusMessage(
+      translationFailed
+        ? `"${created.title}" 연작이 생성되었지만 영문 자동 번역에 실패했습니다.`
+        : `"${created.title}" 연작이 생성되었습니다.`
+    );
   }
 
   async function handleMoveSeriesOrder(index: number, direction: -1 | 1) {
@@ -358,8 +389,10 @@ export default function SeriesManager() {
     setEditingSeries(series);
     setEditForm({
       title: series.title ?? '',
+      title_en: series.title_en ?? '',
       slug: series.slug ?? '',
       description: series.description ?? '',
+      description_en: series.description_en ?? '',
       cover_image_url: series.cover_image_url ?? '',
       sort_order: String(series.sort_order ?? 0),
     });
@@ -399,8 +432,10 @@ export default function SeriesManager() {
 
     const payload = {
       title,
+      title_en: cleanText(editForm.title_en),
       slug,
       description: cleanText(editForm.description),
+      description_en: cleanText(editForm.description_en),
       cover_image_url: cleanText(editForm.cover_image_url),
       sort_order: safeOrder,
     };
@@ -1462,6 +1497,76 @@ export default function SeriesManager() {
                   placeholder="이 연작의 주제나 촬영 배경을 적어보세요."
                   className={inputClass}
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-neutral-800 bg-neutral-950/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-neutral-200">
+                    English 버전 (EN · 비워두면 한글 표시)
+                  </p>
+                  <button
+                    type="button"
+                    disabled={translatingEdit}
+                    onClick={async () => {
+                      setTranslatingEdit(true);
+                      try {
+                        const tr = await translateFieldsToEnglish({
+                          title: editForm.title,
+                          description: editForm.description,
+                        });
+                        setEditForm({
+                          ...editForm,
+                          title_en: tr.title || editForm.title_en,
+                          description_en:
+                            tr.description || editForm.description_en,
+                        });
+                      } catch (err) {
+                        setEditError(
+                          err instanceof Error
+                            ? err.message
+                            : '자동 번역 실패'
+                        );
+                      } finally {
+                        setTranslatingEdit(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-800/70 bg-sky-950/40 px-2.5 py-1 text-[11px] text-sky-200 transition hover:bg-sky-950/80 disabled:opacity-50"
+                  >
+                    {translatingEdit ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    영문 자동 채우기
+                  </button>
+                </div>
+                <div>
+                  <label className={labelClass}>Series Title (EN)</label>
+                  <input
+                    type="text"
+                    value={editForm.title_en}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, title_en: e.target.value })
+                    }
+                    placeholder="예: Winter Sea of Busan"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Description (EN)</label>
+                  <textarea
+                    rows={2}
+                    value={editForm.description_en}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        description_en: e.target.value,
+                      })
+                    }
+                    placeholder="English series introduction..."
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
               <div className="w-36">

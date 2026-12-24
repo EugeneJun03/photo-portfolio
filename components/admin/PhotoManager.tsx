@@ -4,25 +4,37 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  Globe,
   Loader2,
   Pencil,
   RefreshCw,
   Search,
+  Sparkles,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { hasKoreanText } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
+import {
+  buildEnglishPhotoFields,
+  translateFieldsToEnglish,
+  translateTagsToEnglish,
+} from '@/lib/translateClient';
 import { PHOTO_CATEGORIES, type Photo, type Series } from '@/types/photo';
 
 interface EditFormState {
   title: string;
+  title_en: string;
   caption: string;
+  caption_en: string;
   category: string;
   series_id: string;
   tagsInput: string;
+  tagsEnInput: string;
   location: string;
+  location_en: string;
   taken_at: string;
   camera_make: string;
   camera_model: string;
@@ -70,14 +82,30 @@ function parseOptionalFloat(value: string): number | null {
   return Number.isFinite(n) ? Number(n.toFixed(1)) : null;
 }
 
+function needsEnglishTranslation(photo: Photo): boolean {
+  const needTitle = hasKoreanText(photo.title) && !photo.title_en?.trim();
+  const needCaption = hasKoreanText(photo.caption) && !photo.caption_en?.trim();
+  const needLocation =
+    hasKoreanText(photo.location) && !photo.location_en?.trim();
+  const needTags =
+    photo.tags.some((t) => hasKoreanText(t)) &&
+    (!photo.tags_en || photo.tags_en.length === 0);
+
+  return needTitle || needCaption || needLocation || needTags;
+}
+
 function photoToForm(photo: Photo): EditFormState {
   return {
     title: photo.title ?? '',
+    title_en: photo.title_en ?? '',
     caption: photo.caption ?? '',
+    caption_en: photo.caption_en ?? '',
     category: photo.category || 'etc',
     series_id: photo.series_id ?? '',
     tagsInput: photo.tags.join(', '),
+    tagsEnInput: (photo.tags_en ?? []).join(', '),
     location: photo.location ?? '',
+    location_en: photo.location_en ?? '',
     taken_at: toDateTimeLocal(photo.taken_at),
     camera_make: photo.camera_make ?? '',
     camera_model: photo.camera_model ?? '',
@@ -98,16 +126,18 @@ export default function PhotoManager() {
   const [errorMessage, setErrorMessage] = useState(null as string | null);
   const [statusMessage, setStatusMessage] = useState(null as string | null);
 
-  // 검색 및 필터
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [seriesFilter, setSeriesFilter] = useState('');
 
-  // 삭제 및 수정 모달 상태
   const [deletingId, setDeletingId] = useState(null as string | null);
   const [editingPhoto, setEditingPhoto] = useState(null as Photo | null);
   const [form, setForm] = useState(null as EditFormState | null);
   const [saving, setSaving] = useState(false);
+  const [translatingModal, setTranslatingModal] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(
+    null as { current: number; total: number } | null
+  );
   const [saveError, setSaveError] = useState(null as string | null);
 
   async function loadData() {
@@ -176,6 +206,11 @@ export default function PhotoManager() {
     return map;
   }, []);
 
+  const untranslatedPhotos = useMemo(
+    () => photos.filter(needsEnglishTranslation),
+    [photos]
+  );
+
   const filteredPhotos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return photos.filter((photo) => {
@@ -192,11 +227,15 @@ export default function PhotoManager() {
 
       const haystack = [
         photo.title,
+        photo.title_en,
         photo.caption,
+        photo.caption_en,
         photo.location,
+        photo.location_en,
         photo.camera_model,
         photo.lens_model,
         photo.tags.join(' '),
+        (photo.tags_en ?? []).join(' '),
       ]
         .filter(Boolean)
         .join(' ')
@@ -220,6 +259,100 @@ export default function PhotoManager() {
     setSaveError(null);
   }
 
+  async function handleAutoTranslateModal() {
+    if (!form) return;
+    setTranslatingModal(true);
+    setSaveError(null);
+
+    try {
+      const koTags = form.tagsInput
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+      const [fieldsRes, tagsRes] = await Promise.all([
+        translateFieldsToEnglish({
+          title: form.title,
+          caption: form.caption,
+          location: form.location,
+        }),
+        translateTagsToEnglish(koTags),
+      ]);
+
+      setForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              title_en: fieldsRes.title || prev.title_en,
+              caption_en: fieldsRes.caption || prev.caption_en,
+              location_en: fieldsRes.location || prev.location_en,
+              tagsEnInput:
+                tagsRes.length > 0 ? tagsRes.join(', ') : prev.tagsEnInput,
+            }
+          : prev
+      );
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : '자동 번역에 실패했습니다.'
+      );
+    } finally {
+      setTranslatingModal(false);
+    }
+  }
+
+  async function handleBatchTranslateMissing() {
+    if (untranslatedPhotos.length === 0 || batchProgress) return;
+
+    const targets = [...untranslatedPhotos];
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setBatchProgress({ current: 0, total: targets.length });
+
+    let successCount = 0;
+
+    for (let i = 0; i < targets.length; i++) {
+      const photo = targets[i];
+      setBatchProgress({ current: i + 1, total: targets.length });
+
+      const enFields = await buildEnglishPhotoFields({
+        title: photo.title,
+        caption: photo.caption,
+        location: photo.location,
+        tags: photo.tags,
+      });
+
+      const payload = {
+        title_en: photo.title_en?.trim() || enFields.title_en,
+        caption_en: photo.caption_en?.trim() || enFields.caption_en,
+        location_en: photo.location_en?.trim() || enFields.location_en,
+        tags_en:
+          photo.tags_en && photo.tags_en.length > 0
+            ? photo.tags_en
+            : enFields.tags_en,
+      };
+
+      const { data, error } = await supabase
+        .from('photos')
+        .update(payload)
+        .eq('id', photo.id)
+        .select()
+        .single();
+
+      if (!error && data) {
+        successCount += 1;
+        const updated = data as Photo;
+        setPhotos((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+      }
+    }
+
+    setBatchProgress(null);
+    setStatusMessage(
+      `총 ${successCount}장의 사진에 영문 제목·캡션·장소·태그가 자동 반영되었습니다.`
+    );
+  }
+
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editingPhoto || !form) return;
@@ -233,13 +366,22 @@ export default function PhotoManager() {
       .map((tag) => tag.trim())
       .filter(Boolean);
 
+    const tags_en = form.tagsEnInput
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+
     const payload = {
       title: cleanText(form.title),
+      title_en: cleanText(form.title_en),
       caption: cleanText(form.caption),
+      caption_en: cleanText(form.caption_en),
       category: form.category || 'etc',
       series_id: form.series_id || null,
       tags,
+      tags_en,
       location: cleanText(form.location),
+      location_en: cleanText(form.location_en),
       taken_at: fromDateTimeLocal(form.taken_at),
       camera_make: cleanText(form.camera_make),
       camera_model: cleanText(form.camera_model),
@@ -272,7 +414,7 @@ export default function PhotoManager() {
     );
     setEditingPhoto(null);
     setForm(null);
-    setStatusMessage('사진 정보가 수정되었습니다.');
+    setStatusMessage('사진 정보(한글·영문)가 수정되었습니다.');
   }
 
   async function handleDelete(photo: Photo) {
@@ -322,7 +464,7 @@ export default function PhotoManager() {
       setStatusMessage(
         result.cloudinaryResult === 'ok'
           ? 'DB 기록과 Cloudinary 서버 원본 이미지가 모두 삭제되었습니다.'
-          : 'DB 기록이 삭제되었습니다. (Cloudinary 원본은 이미 삭제된 상태입니다.)'
+          : 'DB 기록이 삭제되었습니다.'
       );
     } catch {
       setDeletingId(null);
@@ -344,7 +486,6 @@ export default function PhotoManager() {
 
   return (
     <div className="space-y-5">
-      {/* 상단 검색 & 필터 바 */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
@@ -353,7 +494,7 @@ export default function PhotoManager() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="제목, 장소, 카메라, 태그 검색..."
+              placeholder="한글·영문 제목, 장소, 태그 검색..."
               className="w-full rounded-lg border border-neutral-800 bg-neutral-950 py-2 pr-3 pl-9 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none"
             />
           </div>
@@ -388,7 +529,28 @@ export default function PhotoManager() {
           </select>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {untranslatedPhotos.length > 0 && (
+            <button
+              type="button"
+              disabled={Boolean(batchProgress)}
+              onClick={() => void handleBatchTranslateMissing()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-800/80 bg-sky-950/50 px-3 py-2 text-xs font-medium text-sky-200 transition hover:bg-sky-950/90 disabled:opacity-60"
+            >
+              {batchProgress ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  영문 번역 중 ({batchProgress.current}/{batchProgress.total})
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  미번역 사진 일괄 영문 채우기 ({untranslatedPhotos.length}장)
+                </>
+              )}
+            </button>
+          )}
+
           <span className="text-xs text-neutral-400">
             총 <strong className="text-white">{filteredPhotos.length}</strong>장
           </span>
@@ -417,7 +579,6 @@ export default function PhotoManager() {
         </div>
       )}
 
-      {/* 사진 목록 그리드 */}
       {filteredPhotos.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-neutral-800 py-20 text-center text-sm text-neutral-500">
           표시할 사진이 없습니다.
@@ -426,6 +587,7 @@ export default function PhotoManager() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredPhotos.map((photo) => {
             const isDeleting = deletingId === photo.id;
+            const missingEn = needsEnglishTranslation(photo);
             const seriesName = photo.series_id
               ? seriesTitleMap.get(photo.series_id)
               : null;
@@ -452,18 +614,24 @@ export default function PhotoManager() {
                     className="max-h-full w-auto max-w-full rounded object-contain"
                   />
                   {photo.is_featured && (
-                    <span
-                      title="대표 사진"
-                      className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-amber-400/90 px-2 py-0.5 text-[10px] font-semibold text-neutral-950"
-                    >
+                    <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-amber-400/90 px-2 py-0.5 text-[10px] font-semibold text-neutral-950">
                       <Star className="h-3 w-3 fill-current" />
                       대표
                     </span>
                   )}
+                  <span
+                    className={`absolute top-2.5 right-2.5 rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                      missingEn
+                        ? 'bg-neutral-900/90 text-neutral-500'
+                        : 'bg-sky-950/90 text-sky-300'
+                    }`}
+                  >
+                    {missingEn ? 'KO only' : 'KO·EN'}
+                  </span>
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="truncate text-sm font-medium text-neutral-100">
                         {photo.title || '(제목 없음)'}
@@ -472,6 +640,12 @@ export default function PhotoManager() {
                         {categoryLabel}
                       </span>
                     </div>
+
+                    {photo.title_en && (
+                      <p className="truncate text-xs text-neutral-400">
+                        EN: {photo.title_en}
+                      </p>
+                    )}
 
                     {seriesName && (
                       <p className="truncate text-xs text-sky-400">
@@ -494,7 +668,7 @@ export default function PhotoManager() {
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 transition hover:bg-neutral-800 disabled:opacity-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      수정
+                      수정 · 영문
                     </button>
                     <button
                       type="button"
@@ -517,7 +691,6 @@ export default function PhotoManager() {
         </div>
       )}
 
-      {/* 사진 정보 수정 모달 */}
       {editingPhoto && form && (
         <div
           data-lenis-prevent
@@ -531,10 +704,10 @@ export default function PhotoManager() {
             <div className="mb-5 flex items-center justify-between border-b border-neutral-800 pb-4">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  사진 정보 수정
+                  사진 정보 수정 (한글 · 영문)
                 </h2>
                 <p className="text-xs text-neutral-400">
-                  수정 후 저장하면 갤러리와 연작 페이지에 즉시 반영됩니다.
+                  영문 칸은 비워두어도 기본값이 표시되며, 자동 번역 버튼으로 빠르게 채울 수 있습니다.
                 </p>
               </div>
               <button
@@ -558,7 +731,7 @@ export default function PhotoManager() {
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label className={labelClass}>제목</label>
+                  <label className={labelClass}>제목 (KO)</label>
                   <input
                     type="text"
                     value={form.title}
@@ -611,7 +784,7 @@ export default function PhotoManager() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>장소</label>
+                  <label className={labelClass}>장소 (KO)</label>
                   <input
                     type="text"
                     value={form.location}
@@ -622,7 +795,7 @@ export default function PhotoManager() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>태그 (쉼표로 구분)</label>
+                  <label className={labelClass}>태그 (KO · 쉼표로 구분)</label>
                   <input
                     type="text"
                     value={form.tagsInput}
@@ -635,7 +808,7 @@ export default function PhotoManager() {
               </div>
 
               <div>
-                <label className={labelClass}>설명 / 메모</label>
+                <label className={labelClass}>설명 / 캡션 (KO)</label>
                 <textarea
                   rows={2}
                   value={form.caption}
@@ -644,6 +817,81 @@ export default function PhotoManager() {
                   }
                   className={inputClass}
                 />
+              </div>
+
+              {/* 영문 전용 섹션 */}
+              <div className="space-y-3 rounded-xl border border-neutral-800 bg-neutral-950/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-200">
+                    <Globe className="h-3.5 w-3.5 text-sky-400" />
+                    English 버전 (EN 전환 시 표시)
+                  </p>
+                  <button
+                    type="button"
+                    disabled={translatingModal}
+                    onClick={() => void handleAutoTranslateModal()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-800/70 bg-sky-950/40 px-2.5 py-1 text-[11px] font-medium text-sky-200 transition hover:bg-sky-950/80 disabled:opacity-50"
+                  >
+                    {translatingModal ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    한글 정보에서 자동 번역
+                  </button>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className={labelClass}>Title (EN)</label>
+                    <input
+                      type="text"
+                      value={form.title_en}
+                      onChange={(e) =>
+                        setForm({ ...form, title_en: e.target.value })
+                      }
+                      placeholder="예: Gwangalli at Dusk"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Location (EN)</label>
+                    <input
+                      type="text"
+                      value={form.location_en}
+                      onChange={(e) =>
+                        setForm({ ...form, location_en: e.target.value })
+                      }
+                      placeholder="예: Busan, South Korea"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Tags (EN · comma separated)</label>
+                    <input
+                      type="text"
+                      value={form.tagsEnInput}
+                      onChange={(e) =>
+                        setForm({ ...form, tagsEnInput: e.target.value })
+                      }
+                      placeholder="예: Busan, Sea, Sunset"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Caption (EN)</label>
+                  <textarea
+                    rows={2}
+                    value={form.caption_en}
+                    onChange={(e) =>
+                      setForm({ ...form, caption_en: e.target.value })
+                    }
+                    placeholder="English caption..."
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
               <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5">

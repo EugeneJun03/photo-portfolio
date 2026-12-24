@@ -5,8 +5,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import FilterBar from '@/components/gallery/FilterBar';
 import HeroCardFan from '@/components/gallery/HeroCardFan';
 import Lightbox, { type LaunchOrigin } from '@/components/gallery/Lightbox';
+import { useLanguage } from '@/components/layout/LanguageProvider';
 import { useSmoothScroll } from '@/components/layout/SmoothScroll';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { pickText } from '@/lib/i18n';
 import type {
   HeroCardRatio,
   PhotoFilters,
@@ -51,6 +53,7 @@ export default function PhotoGallery({
   seriesList,
   heroCardRatio,
 }: PhotoGalleryProps) {
+  const { lang } = useLanguage();
   const { scrollToElement } = useSmoothScroll();
 
   const [filters, setFilters] = useState({} as PhotoFilters);
@@ -277,6 +280,23 @@ export default function PhotoGallery({
                     ]
                       .filter(Boolean)
                       .join(' · ');
+                    const photoTitle = pickText(
+                      lang,
+                      photo.title,
+                      photo.title_en
+                    );
+                    const photoLocation = pickText(
+                      lang,
+                      photo.location,
+                      photo.location_en
+                    );
+                    const seriesTitle = photo.series
+                      ? pickText(
+                          lang,
+                          photo.series.title,
+                          photo.series.title_en
+                        )
+                      : '';
 
                     return (
                       <motion.figure
@@ -316,7 +336,12 @@ export default function PhotoGallery({
                       >
                         <img
                           src={getOptimizedImageUrl(photo.image_url, 1200)}
-                          alt={photo.title ?? '포트폴리오 사진'}
+                          alt={
+                            photoTitle ||
+                            (lang === 'en'
+                              ? 'Portfolio photo'
+                              : '포트폴리오 사진')
+                          }
                           loading="lazy"
                           draggable={false}
                           className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.025]"
@@ -329,9 +354,19 @@ export default function PhotoGallery({
                         )}
 
                         <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                          {photo.title && (
+                          {photoTitle && (
                             <p className="truncate text-sm font-medium text-white">
-                              {photo.title}
+                              {photoTitle}
+                            </p>
+                          )}
+                          {photoLocation && (
+                            <p className="truncate text-xs text-neutral-200">
+                              {photoLocation}
+                            </p>
+                          )}
+                          {seriesTitle && (
+                            <p className="truncate text-xs text-neutral-300">
+                              {seriesTitle}
                             </p>
                           )}
                           {quickMeta && (

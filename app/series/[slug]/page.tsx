@@ -80,6 +80,7 @@ export default async function SeriesDetailPage({
     currentIndex > 0
       ? {
           title: allSeries[currentIndex - 1].title,
+          title_en: allSeries[currentIndex - 1].title_en ?? null,
           slug: allSeries[currentIndex - 1].slug,
         }
       : null;
@@ -87,6 +88,7 @@ export default async function SeriesDetailPage({
     currentIndex < allSeries.length - 1
       ? {
           title: allSeries[currentIndex + 1].title,
+          title_en: allSeries[currentIndex + 1].title_en ?? null,
           slug: allSeries[currentIndex + 1].slug,
         }
       : null;
@@ -105,6 +107,7 @@ export default async function SeriesDetailPage({
       series: {
         id: series.id,
         title: series.title,
+        title_en: series.title_en ?? null,
         slug: series.slug,
       },
     })

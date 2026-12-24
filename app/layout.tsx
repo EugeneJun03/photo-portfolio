@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Cormorant_Garamond, Inter, Noto_Sans_KR } from 'next/font/google';
 import Footer from '@/components/layout/Footer';
+import { LanguageProvider } from '@/components/layout/LanguageProvider';
 import PhotoProtection from '@/components/layout/PhotoProtection';
 import SmoothScroll from '@/components/layout/SmoothScroll';
 import ThemeProvider from '@/components/layout/ThemeProvider';
@@ -25,15 +26,15 @@ const cormorant = Cormorant_Garamond({
   variable: '--font-cormorant',
 });
 
-export async function generateMetadata(): Promise<Metadata> {
-  return buildPortfolioMetadata();
-}
-
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPortfolioMetadata();
+}
 
 const themeInitScript = `
   try {
@@ -59,11 +60,13 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-ink selection:text-canvas">
         <ThemeProvider>
-          <SmoothScroll>
-            <PhotoProtection />
-            {children}
-            <Footer />
-          </SmoothScroll>
+          <LanguageProvider>
+            <SmoothScroll>
+              <PhotoProtection />
+              {children}
+              <Footer />
+            </SmoothScroll>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

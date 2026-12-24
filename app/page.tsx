@@ -16,7 +16,7 @@ export default async function HomePage() {
   const [photosResult, seriesResult, profileResult] = await Promise.all([
     supabase
       .from('photos')
-      .select('*, series:series_id (id, title, slug)')
+      .select('*, series:series_id (*)')
       .order('taken_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false }),
     supabase

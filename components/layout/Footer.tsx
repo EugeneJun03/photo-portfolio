@@ -4,24 +4,27 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowUpRight, Mail } from 'lucide-react';
+import { useLanguage } from '@/components/layout/LanguageProvider';
+import { pickText } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 interface FooterProfile {
   name: string;
-  instagramHandle: string;
+  nameEn: string;
   instagramUrl: string;
   email: string;
 }
 
 const DEFAULT_FOOTER_PROFILE: FooterProfile = {
   name: 'Eugene',
-  instagramHandle: '',
+  nameEn: 'Eugene',
   instagramUrl: '',
   email: '',
 };
 
 export default function Footer() {
   const pathname = usePathname();
+  const { lang } = useLanguage();
   const [year, setYear] = useState(2026);
   const [profile, setProfile] = useState(DEFAULT_FOOTER_PROFILE);
 
@@ -33,13 +36,14 @@ export default function Footer() {
     async function loadFooterProfile() {
       const { data } = await supabase
         .from('site_profile')
-        .select('name, instagram_handle, instagram_url, email')
+        .select('*')
         .eq('id', 1)
         .maybeSingle();
 
       if (ignore || !data) return;
 
       const rawName = String(data.name ?? '').trim();
+      const rawNameEn = String(data.name_en ?? '').trim();
       const rawHandle = String(data.instagram_handle ?? '').trim();
       const rawUrl = String(data.instagram_url ?? '').trim();
       const rawEmail = String(data.email ?? '').trim();
@@ -58,7 +62,7 @@ export default function Footer() {
 
       setProfile({
         name: rawName || 'Eugene',
-        instagramHandle: isPlaceholderInsta ? '' : rawHandle,
+        nameEn: rawNameEn || rawName || 'Eugene',
         instagramUrl: resolvedUrl,
         email: isPlaceholderEmail ? '' : rawEmail,
       });
@@ -74,17 +78,19 @@ export default function Footer() {
     return null;
   }
 
+  const displayName = pickText(lang, profile.name, profile.nameEn);
+
   return (
     <footer className="border-t border-line bg-canvas text-ink transition-colors duration-300">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-end lg:justify-between lg:px-8">
         <div className="space-y-2">
           <p className="font-mono text-xs tracking-wider text-ink">
-            © {year} {profile.name}. All rights reserved.
+            © {year} {displayName}. All rights reserved.
           </p>
           <p className="max-w-2xl text-xs leading-relaxed text-ink-subtle">
-            이 아카이브의 모든 사진과 콘텐츠는 저작권법의 보호를 받습니다.
-            저작권자의 사전 서면 동의 없는 무단 복제, 캡처, 재배포, 상업적 이용
-            및 AI 학습 데이터 활용을 금합니다.
+            {lang === 'en'
+              ? 'All photographs and content in this archive are protected by copyright law. Unauthorized reproduction, screen capture, redistribution, commercial use, or AI training data usage without prior written permission is prohibited.'
+              : '이 아카이브의 모든 사진과 콘텐츠는 저작권법의 보호를 받습니다. 저작권자의 사전 서면 동의 없는 무단 복제, 캡처, 재배포, 상업적 이용 및 AI 학습 데이터 활용을 금합니다.'}
           </p>
         </div>
 

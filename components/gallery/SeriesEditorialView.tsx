@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Calendar, Camera } from 'lucide-react';
 import Lightbox, { type LaunchOrigin } from '@/components/gallery/Lightbox';
+import { useLanguage } from '@/components/layout/LanguageProvider';
 import { getOptimizedImageUrl } from '@/lib/cloudinary';
+import { formatPhotoDate, pickText } from '@/lib/i18n';
 import type { PhotoWithSeries, Series } from '@/types/photo';
 
 interface SeriesNavItem {
   title: string;
+  title_en?: string | null;
   slug: string;
 }
 
@@ -20,23 +23,13 @@ interface SeriesEditorialViewProps {
   nextSeries: SeriesNavItem | null;
 }
 
-function formatDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('ko-KR', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
-}
-
 export default function SeriesEditorialView({
   series,
   photos,
   prevSeries,
   nextSeries,
 }: SeriesEditorialViewProps) {
+  const { lang } = useLanguage();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [launchOrigin, setLaunchOrigin] = useState<LaunchOrigin | null>(null);
   const frameRefs = useRef(new Map<string, HTMLElement>());
@@ -113,11 +106,11 @@ export default function SeriesEditorialView({
             Exhibition Series · {photos.length} Photographs
           </p>
           <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
-            {series.title}
+            {pickText(lang, series.title, series.title_en)}
           </h1>
-          {series.description && (
+          {(series.description || series.description_en) && (
             <p className="max-w-2xl text-sm leading-relaxed text-ink-muted sm:text-base">
-              {series.description}
+              {pickText(lang, series.description, series.description_en)}
             </p>
           )}
         </div>
@@ -166,7 +159,18 @@ export default function SeriesEditorialView({
               .filter(Boolean)
               .join(' · ');
 
-            const dateStr = formatDate(photo.taken_at);
+            const photoTitle = pickText(lang, photo.title, photo.title_en);
+            const photoCaption = pickText(
+              lang,
+              photo.caption,
+              photo.caption_en
+            );
+            const photoLocation = pickText(
+              lang,
+              photo.location,
+              photo.location_en
+            );
+            const dateStr = formatPhotoDate(photo.taken_at, lang);
             const isPortrait = photo.height > photo.width;
 
             return (
@@ -200,7 +204,10 @@ export default function SeriesEditorialView({
                   >
                     <img
                       src={getOptimizedImageUrl(photo.image_url, 1800)}
-                      alt={photo.title ?? `${series.title} #${index + 1}`}
+                      alt={
+                        photoTitle ||
+                        `${pickText(lang, series.title, series.title_en)} #${index + 1}`
+                      }
                       loading={index < 2 ? 'eager' : 'lazy'}
                       draggable={false}
                       className="h-auto w-full object-contain transition duration-500 ease-out group-hover:scale-[1.01]"
@@ -218,14 +225,14 @@ export default function SeriesEditorialView({
                       {String(index + 1).padStart(2, '0')}
                     </span>
                     <div>
-                      {photo.title && (
+                      {photoTitle && (
                         <p className="text-sm font-medium text-ink">
-                          {photo.title}
+                          {photoTitle}
                         </p>
                       )}
-                      {photo.caption && (
+                      {photoCaption && (
                         <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                          {photo.caption}
+                          {photoCaption}
                         </p>
                       )}
                     </div>
@@ -233,9 +240,11 @@ export default function SeriesEditorialView({
 
                   <div className="pl-7 font-mono text-[11px] text-ink-subtle sm:pl-0 sm:text-right">
                     {exifLine && <p>{exifLine}</p>}
-                    {(dateStr || photo.location) && (
+                    {(dateStr || photoLocation) && (
                       <p className="mt-0.5 opacity-80">
-                        {[dateStr, photo.location].filter(Boolean).join(' · ')}
+                        {[dateStr, photoLocation]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     )}
                   </div>
@@ -260,7 +269,7 @@ export default function SeriesEditorialView({
                   Previous Series
                 </span>
                 <span className="text-base font-medium text-ink transition group-hover:opacity-75">
-                  {prevSeries.title}
+                  {pickText(lang, prevSeries.title, prevSeries.title_en)}
                 </span>
               </Link>
             )}
@@ -277,7 +286,7 @@ export default function SeriesEditorialView({
                   <ArrowRight className="h-3.5 w-3.5" />
                 </span>
                 <span className="text-base font-medium text-ink transition group-hover:opacity-75">
-                  {nextSeries.title}
+                  {pickText(lang, nextSeries.title, nextSeries.title_en)}
                 </span>
               </Link>
             )}

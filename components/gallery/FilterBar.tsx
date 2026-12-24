@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useLanguage } from '@/components/layout/LanguageProvider';
+import { getCategoryLabel, pickText } from '@/lib/i18n';
 import {
   PHOTO_CATEGORIES,
   type PhotoFilters,
@@ -24,6 +26,8 @@ export default function FilterBar({
   onChange,
   filteredCount,
 }: FilterBarProps) {
+  const { lang } = useLanguage();
+
   const options = useMemo(() => {
     const yearSet = new Set<string>();
     const cameraSet = new Set<string>();
@@ -79,7 +83,7 @@ export default function FilterBar({
               : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
           }`}
         >
-          전체
+          {lang === 'en' ? 'All' : '전체'}
         </button>
 
         {options.categories.map((cat) => {
@@ -97,7 +101,7 @@ export default function FilterBar({
                   : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
             >
-              {cat.label}
+              {getCategoryLabel(cat.value, cat.label, lang)}
             </button>
           );
         })}
@@ -140,7 +144,7 @@ export default function FilterBar({
               <option value="">모든 연작</option>
               {seriesList.map((series) => (
                 <option key={series.id} value={series.id}>
-                  {series.title}
+                  {pickText(lang, series.title, series.title_en)}
                 </option>
               ))}
             </select>

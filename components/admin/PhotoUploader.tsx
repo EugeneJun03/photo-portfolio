@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { extractExif } from '@/lib/exif';
+import { buildEnglishPhotoFields } from '@/lib/translateClient';
 import {
   CLOUDINARY_MAX_BYTES,
   compressImageIfNeeded,
@@ -338,7 +339,16 @@ export default function PhotoUploader() {
         is_featured: item.is_featured,
       };
 
-      const { error } = await supabase.from('photos').insert(payload);
+      const enFields = await buildEnglishPhotoFields({
+        title: payload.title,
+        caption: payload.caption,
+        location: payload.location,
+        tags: payload.tags,
+      });
+
+      const { error } = await supabase
+        .from('photos')
+        .insert({ ...payload, ...enFields });
       if (error) {
         throw new Error(error.message);
       }
