@@ -75,8 +75,11 @@ export default async function SeriesListPage() {
           <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink italic sm:text-5xl">
             Series
           </h1>
-          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-ink-muted">
-            하나의 주제와 시간의 흐름을 따라 묶어낸 사진 연작입니다.
+          <p className="mt-2 text-sm text-ink-muted">
+            <LocalizedText
+              en="Curated photo series grouped by theme and the passage of time."
+              ko="하나의 주제와 시간의 흐름을 따라 묶어낸 사진 연작입니다."
+            />
           </p>
         </section>
 
