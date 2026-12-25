@@ -87,17 +87,23 @@ export default async function SeriesListPage() {
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/40 py-28 text-center">
             <Layers className="mb-3 h-7 w-7 text-ink-subtle" />
             <p className="text-sm text-ink">
-              아직 등록된 연작(Series)이 없습니다.
+              <LocalizedText
+                en="No photo series have been published yet."
+                ko="아직 등록된 연작(Series)이 없습니다."
+              />
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              관리자 페이지에서 연작을 추가하고 사진을 묶어 보세요.
+              <LocalizedText
+                en="Create a series in the admin page to group your photographs."
+                ko="관리자 페이지에서 연작을 추가하고 사진을 묶어 보세요."
+              />
             </p>
             <Link
               href="/admin"
               className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-canvas transition hover:opacity-85"
             >
               <Upload className="h-3.5 w-3.5" />
-              연작 만들러 가기
+              <LocalizedText en="Create Series" ko="연작 만들러 가기" />
             </Link>
           </div>
         ) : (

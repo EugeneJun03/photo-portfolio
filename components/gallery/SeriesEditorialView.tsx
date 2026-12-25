@@ -98,7 +98,7 @@ export default function SeriesEditorialView({
           className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          모든 연작으로
+          {lang === 'en' ? 'All Series' : '모든 연작으로'}
         </Link>
 
         <div className="space-y-3">
