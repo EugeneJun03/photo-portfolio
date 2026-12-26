@@ -7,6 +7,7 @@ import SmoothScroll from '@/components/layout/SmoothScroll';
 import ThemeProvider from '@/components/layout/ThemeProvider';
 import { buildPortfolioMetadata } from '@/lib/seo';
 import './globals.css';
+import SiteAnalytics from '@/components/layout/SiteAnalytics';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -68,6 +69,7 @@ export default function RootLayout({
             </SmoothScroll>
           </LanguageProvider>
         </ThemeProvider>
+        <SiteAnalytics />
       </body>
     </html>
   );
